@@ -1,0 +1,146 @@
+// task-editor.js — the modal behind clicking a task on the board.
+//
+// It edits stored tasks and recurring occurrences through the same form. An
+// occurrence has no row of its own to edit, so saving one detaches it into a
+// real task for that day (see recurring.detachOccurrence) and the rule keeps
+// producing every other day untouched.
+
+import * as store from './store.js';
+import { detachOccurrence } from './recurring.js';
+import { esc, showModal, closeModal, toast, confirmDialog } from './ui.js';
+import { todayKey, addDays, longLabel } from './dates.js';
+
+export function openTaskEditor(task, onDone = () => {}) {
+  const courseList = store.courses();
+  const isVirtual = !!task.virtual;
+
+  const box = showModal({
+    title: isVirtual ? 'Edit this occurrence' : 'Edit task',
+    sub: isVirtual
+      ? 'Changes apply to this day only. The repeat rule itself is unchanged.'
+      : (task.date ? longLabel(task.date) : 'Unscheduled'),
+    body: `
+      <div class="modal-body">
+        <div class="field">
+          <label class="field-label" for="teTitle">Task</label>
+          <input id="teTitle" class="text-input" value="${esc(task.title)}" autocomplete="off" />
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label class="field-label" for="teDate">Day</label>
+            <input id="teDate" class="text-input" type="date" value="${esc(task.date || '')}" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="tePriority">Priority</label>
+            <select id="tePriority" class="select-input">
+              <option value="low">Low</option>
+              <option value="normal">Normal</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label class="field-label" for="teCourse">Class / project</label>
+            <input id="teCourse" class="text-input" list="courseOptions" value="${esc(task.course || '')}" autocomplete="off" placeholder="Optional" />
+            <datalist id="courseOptions">${courseList.map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist>
+          </div>
+          <div class="field">
+            <label class="field-label" for="teMinutes">Time needed (min)</label>
+            <input id="teMinutes" class="text-input" type="number" min="0" step="5" value="${task.minutes || ''}" placeholder="Optional" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="teNotes">Notes</label>
+          <textarea id="teNotes" class="text-input" placeholder="Anything you need to remember">${esc(task.notes || '')}</textarea>
+        </div>
+
+        <div class="row-wrap">
+          <span class="field-label">Move to</span>
+          <button class="btn btn--xs" type="button" data-shift="today">Today</button>
+          <button class="btn btn--xs" type="button" data-shift="tomorrow">Tomorrow</button>
+          <button class="btn btn--xs" type="button" data-shift="+7">Next week</button>
+          <button class="btn btn--xs" type="button" data-shift="none">Unschedule</button>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn--danger btn--sm" type="button" data-act="delete">
+          <i class="bi bi-trash3" aria-hidden="true"></i> ${isVirtual ? 'Skip this day' : 'Delete'}
+        </button>
+        <span class="spacer"></span>
+        <button class="btn btn--ghost" type="button" data-act="cancel">Cancel</button>
+        <button class="btn btn--primary" type="button" data-act="save">Save</button>
+      </div>`,
+  });
+
+  const $ = (sel) => box.querySelector(sel);
+  $('#tePriority').value = task.priority || 'normal';
+
+  box.querySelectorAll('[data-shift]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const kind = btn.dataset.shift;
+      const dateEl = $('#teDate');
+      if (kind === 'today')         dateEl.value = todayKey();
+      else if (kind === 'tomorrow') dateEl.value = addDays(todayKey(), 1);
+      else if (kind === '+7')       dateEl.value = addDays(task.date || todayKey(), 7);
+      else                          dateEl.value = '';
+    });
+  });
+
+  const collect = () => ({
+    title: $('#teTitle').value.trim() || 'Untitled',
+    date: $('#teDate').value || null,
+    priority: $('#tePriority').value,
+    course: $('#teCourse').value.trim(),
+    minutes: Number($('#teMinutes').value) || 0,
+    notes: $('#teNotes').value,
+  });
+
+  const save = () => {
+    const patch = collect();
+    if (isVirtual) {
+      detachOccurrence(task.ruleId, task.date, patch);
+      toast('Saved for this day only', 'success');
+    } else {
+      store.updateTask(task.id, patch);
+      toast('Task updated', 'success');
+    }
+    closeModal();
+    onDone();
+  };
+
+  $('[data-act=save]').addEventListener('click', save);
+  $('[data-act=cancel]').addEventListener('click', () => closeModal());
+
+  $('#teTitle').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); save(); }
+  });
+
+  $('[data-act=delete]').addEventListener('click', async () => {
+    if (isVirtual) {
+      store.setRuleState(task.ruleId, task.date, 'skip');
+      closeModal();
+      toast('Skipped for this day', 'info', () => {
+        store.setRuleState(task.ruleId, task.date, null);
+        onDone();
+      });
+      onDone();
+      return;
+    }
+    // A homework session is part of a plan, so it gets a confirmation the way a
+    // one-off task does not — deleting one silently would leave the assignment
+    // looking planned when it no longer is.
+    if (task.assignmentId && !(await confirmDialog({
+      title: 'Delete this session?',
+      message: 'This row is part of a homework plan. Deleting it leaves the rest of the plan in place.',
+    }))) return;
+    const removed = store.deleteTask(task.id);
+    closeModal();
+    toast('Task deleted', 'danger', () => { store.restoreTask(removed); onDone(); });
+    onDone();
+  });
+}

@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>OpenPlan — Weekly Planner</title>
+  <meta name="description" content="A week-at-a-glance planner: add tasks to any day, set repeating routines, and break homework into work sessions." />
+  <meta name="theme-color" content="#1a1a1e" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="OpenPlan" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+  <link rel="stylesheet" href="css/app.css" />
+  <link rel="stylesheet" href="css/planner.css" />
+  <script src="js/theme-preload.js"></script>
+</head>
+<body>
+
+  <!-- ═══ SIDEBAR ═══════════════════════════════════════════════════════════ -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-logo">
+        <span class="logo-dot" aria-hidden="true"></span>
+        <span class="sidebar-logo-name">OpenPlan</span>
+      </div>
+      <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar" aria-expanded="true">
+        <i class="bi bi-layout-sidebar" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Main navigation">
+      <button class="nav-item active" data-page="week" aria-current="page">
+        <span class="nav-icon" aria-hidden="true"><i class="bi bi-calendar3-week"></i></span>
+        <span class="nav-label">This Week</span>
+        <span class="nav-count" id="weekCount"></span>
+      </button>
+      <button class="nav-item" data-page="homework">
+        <span class="nav-icon" aria-hidden="true"><i class="bi bi-journal-text"></i></span>
+        <span class="nav-label">Homework</span>
+        <span class="nav-count" id="hwCount"></span>
+      </button>
+      <button class="nav-item" data-page="recurring">
+        <span class="nav-icon" aria-hidden="true"><i class="bi bi-arrow-repeat"></i></span>
+        <span class="nav-label">Recurring</span>
+      </button>
+      <button class="nav-item" data-page="settings">
+        <span class="nav-icon" aria-hidden="true"><i class="bi bi-gear-fill"></i></span>
+        <span class="nav-label">Settings</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <button class="nav-item" id="shortcutsBtn">
+        <span class="nav-icon" aria-hidden="true"><i class="bi bi-keyboard"></i></span>
+        <span class="nav-label">Shortcuts</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ═══ MAIN ══════════════════════════════════════════════════════════════ -->
+  <div class="main-area">
+
+    <header class="topbar">
+      <h1 class="page-title" id="pageTitle">This Week</h1>
+      <div class="topbar-right">
+        <span class="user-name muted-text small-text" id="todayLabel">—</span>
+      </div>
+    </header>
+
+    <div class="content-area">
+
+      <!-- ═══════════════════════ WEEK PAGE ══════════════════════════════ -->
+      <section id="weekPage" class="page active" aria-label="Week board">
+
+        <div class="week-toolbar">
+          <div class="week-stepper">
+            <button class="icon-btn" id="prevWeekBtn" type="button" aria-label="Previous week">
+              <i class="bi bi-chevron-left" aria-hidden="true"></i>
+            </button>
+            <span class="week-range" id="weekRange">—</span>
+            <button class="icon-btn" id="nextWeekBtn" type="button" aria-label="Next week">
+              <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <button class="btn btn--sm" id="todayBtn" type="button">
+            <i class="bi bi-dot" aria-hidden="true"></i> This week
+          </button>
+
+          <span class="spacer"></span>
+
+          <div class="week-progress">
+            <span id="weekProgressText">—</span>
+            <span class="week-progress-bar"><span class="week-progress-fill" id="weekProgressFill"></span></span>
+          </div>
+
+          <button class="btn btn--sm btn--ghost" id="clearDoneBtn" type="button">
+            <i class="bi bi-eraser" aria-hidden="true"></i> Clear finished
+          </button>
+        </div>
+
+        <div class="overdue-banner" id="overdueBanner" hidden></div>
+
+        <div class="week-grid" id="weekGrid"></div>
+
+        <div class="tray">
+          <div class="panel-card">
+            <div class="panel-card-header">
+              <div class="section-label" style="margin:0">
+                <i class="bi bi-inbox" aria-hidden="true"></i> Unscheduled
+                <span class="count-badge" id="trayCount"></span>
+              </div>
+              <span class="small-text muted-text">Drag onto a day when you decide.</span>
+            </div>
+            <div class="tray-inner" id="trayInner"></div>
+            <div class="input-row" style="margin-top:10px">
+              <input class="text-input" id="trayAddInput" type="text"
+                     placeholder="Park something for later — #Class ~30m ! all work here too" autocomplete="off" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════ HOMEWORK PAGE ══════════════════════════ -->
+      <section id="homeworkPage" class="page" aria-label="Homework">
+        <div class="stat-row" id="hwStats"></div>
+
+        <div class="filter-bar">
+          <div class="chip-row" id="hwFilters">
+            <button class="chip selected" type="button" data-filter="open">Open</button>
+            <button class="chip" type="button" data-filter="all">All</button>
+            <button class="chip" type="button" data-filter="done">Finished</button>
+          </div>
+          <div class="search-box">
+            <i class="bi bi-search search-box-icon" aria-hidden="true"></i>
+            <input class="search-box-input" id="hwSearch" type="search"
+                   placeholder="Search assignments" aria-label="Search assignments" />
+          </div>
+          <button class="btn btn--primary btn--sm" id="hwAddBtn" type="button">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Add assignment
+          </button>
+        </div>
+
+        <div id="hwList"></div>
+      </section>
+
+      <!-- ═══════════════════════ RECURRING PAGE ═════════════════════════ -->
+      <section id="recurringPage" class="page" aria-label="Recurring tasks">
+        <div class="info-banner">
+          <div class="section-label"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> How these work</div>
+          <p class="small-text muted-text">
+            A repeating task appears on every day that matches its rule — no copies are stored, so editing
+            the rule updates every future day at once. Tick one off on the board and only that day is marked;
+            drag one to another day and just that occurrence moves.
+          </p>
+        </div>
+
+        <div class="page-actions" style="display:flex;justify-content:flex-end;margin-bottom:12px">
+          <button class="btn btn--primary btn--sm" id="ruleAddBtn" type="button">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> New repeating task
+          </button>
+        </div>
+
+        <div class="rule-list" id="ruleList"></div>
+      </section>
+
+      <!-- ═══════════════════════ SETTINGS PAGE ══════════════════════════ -->
+      <section id="settingsPage" class="page" aria-label="Settings">
+
+        <div class="settings-wrap">
+          <div class="settings-section">
+            <div class="settings-section-header">
+              <div>
+                <div class="settings-section-title">Planner</div>
+                <div class="settings-section-sub">How the week board behaves.</div>
+              </div>
+            </div>
+            <div class="settings-body">
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Week starts on</div>
+                  <div class="settings-hint">Which day sits in the first column.</div>
+                </div>
+                <select class="select-input text-input--sm" id="setWeekStart">
+                  <option value="1">Monday</option>
+                  <option value="0">Sunday</option>
+                  <option value="6">Saturday</option>
+                </select>
+              </div>
+
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Flag unfinished work</div>
+                  <div class="settings-hint">Shows a banner when tasks from earlier days are still open.</div>
+                </div>
+                <label class="toggle">
+                  <input type="checkbox" id="setCarryOver" />
+                  <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                </label>
+              </div>
+
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Sink finished tasks</div>
+                  <div class="settings-hint">Ticked-off rows move to the bottom of their day.</div>
+                </div>
+                <label class="toggle">
+                  <input type="checkbox" id="setDoneLast" />
+                  <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                </label>
+              </div>
+
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Work session length</div>
+                  <div class="settings-hint">The chunk size used when splitting an assignment across days.</div>
+                </div>
+                <input class="text-input text-input--sm" id="setSessionLen" type="number" min="5" max="240" step="5" />
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-header">
+              <div>
+                <div class="settings-section-title">Appearance</div>
+                <div class="settings-section-sub">Presets set brightness and accent together; either can then be nudged.</div>
+              </div>
+            </div>
+            <div class="settings-body">
+              <div class="settings-row settings-row--col">
+                <div class="settings-label">Theme preset</div>
+                <div class="theme-preset-grid">
+                  <button class="theme-preset" type="button" data-preset="midnight" aria-pressed="false">
+                    <span class="theme-preset-swatch" style="background:#0d0d0d"><span class="theme-preset-accent" style="background:#e74c3c"></span></span>
+                    <span>Midnight</span>
+                  </button>
+                  <button class="theme-preset" type="button" data-preset="night" aria-pressed="false">
+                    <span class="theme-preset-swatch" style="background:#2e2e2e"><span class="theme-preset-accent" style="background:#e74c3c"></span></span>
+                    <span>Night</span>
+                  </button>
+                  <button class="theme-preset" type="button" data-preset="dusk" aria-pressed="false">
+                    <span class="theme-preset-swatch" style="background:#525252"><span class="theme-preset-accent" style="background:#e67e22"></span></span>
+                    <span>Dusk</span>
+                  </button>
+                  <button class="theme-preset" type="button" data-preset="ash" aria-pressed="false">
+                    <span class="theme-preset-swatch" style="background:#858585"><span class="theme-preset-accent" style="background:#607d8b"></span></span>
+                    <span>Ash</span>
+                  </button>
+                  <button class="theme-preset" type="button" data-preset="moss" aria-pressed="false">
+                    <span class="theme-preset-swatch" style="background:#9e9e9e"><span class="theme-preset-accent" style="background:#27ae60"></span></span>
+                    <span>Moss</span>
+                  </button>
+                  <button class="theme-preset" type="button" data-preset="parchment" aria-pressed="false">
+                    <span class="theme-preset-swatch" style="background:#b8b8b8"><span class="theme-preset-accent" style="background:#e67e22"></span></span>
+                    <span>Parchment</span>
+                  </button>
+                  <button class="theme-preset" type="button" data-preset="snow" aria-pressed="false">
+                    <span class="theme-preset-swatch" style="background:#f2f2f2"><span class="theme-preset-accent" style="background:#2980b9"></span></span>
+                    <span>Snow</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="settings-row settings-row--col">
+                <div class="brightness-header">
+                  <span class="settings-label">Brightness</span>
+                  <span class="settings-hint" id="brightnessLabel">Dark</span>
+                </div>
+                <div class="brightness-slider-row">
+                  <i class="bi bi-moon-stars" aria-hidden="true"></i>
+                  <input class="brightness-slider" id="brightnessSlider" type="range" min="0" max="100" step="1"
+                         aria-label="Brightness" />
+                  <i class="bi bi-brightness-high" aria-hidden="true"></i>
+                </div>
+              </div>
+
+              <div class="settings-row settings-row--col">
+                <div class="settings-label">Accent colour</div>
+                <div class="color-swatch-row">
+                  <button class="color-swatch" type="button" data-color="crimson"  aria-label="Crimson"  aria-pressed="false"></button>
+                  <button class="color-swatch" type="button" data-color="ocean"    aria-label="Ocean"    aria-pressed="false"></button>
+                  <button class="color-swatch" type="button" data-color="forest"   aria-label="Forest"   aria-pressed="false"></button>
+                  <button class="color-swatch" type="button" data-color="amethyst" aria-label="Amethyst" aria-pressed="false"></button>
+                  <button class="color-swatch" type="button" data-color="sunset"   aria-label="Sunset"   aria-pressed="false"></button>
+                  <button class="color-swatch" type="button" data-color="slate"    aria-label="Slate"    aria-pressed="false"></button>
+                </div>
+              </div>
+
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Button size</div>
+                  <div class="settings-hint">Scales every button and its tap target.</div>
+                </div>
+                <div class="btnsize-row">
+                  <button class="btnsize-opt" type="button" data-size="small" aria-pressed="false">Small</button>
+                  <button class="btnsize-opt" type="button" data-size="medium" aria-pressed="false">Medium</button>
+                  <button class="btnsize-opt" type="button" data-size="large" aria-pressed="false">Large</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-header">
+              <div>
+                <div class="settings-section-title">Your data</div>
+                <div class="settings-section-sub" id="dataSummary">—</div>
+              </div>
+            </div>
+            <div class="settings-body">
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Where this lives</div>
+                  <div class="settings-hint">
+                    Everything is stored in this browser only — nothing is uploaded, and clearing site data
+                    clears the planner. Export if you want a copy or want it on another device.
+                  </div>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Export</div>
+                  <div class="settings-hint">Downloads a JSON file of everything.</div>
+                </div>
+                <button class="btn btn--sm" id="exportBtn" type="button">
+                  <i class="bi bi-download" aria-hidden="true"></i> Export
+                </button>
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Import</div>
+                  <div class="settings-hint">Replaces what is here with a previous export.</div>
+                </div>
+                <label class="btn btn--sm" style="cursor:pointer">
+                  <i class="bi bi-upload" aria-hidden="true"></i> Choose file
+                  <input type="file" id="importInput" accept="application/json,.json" hidden />
+                </label>
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Clear everything</div>
+                  <div class="settings-hint">Removes every task, assignment and repeating task.</div>
+                </div>
+                <button class="btn btn--sm btn--danger" id="clearBtn" type="button">
+                  <i class="bi bi-trash3" aria-hidden="true"></i> Clear
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- ═══ MOBILE BOTTOM NAV ═════════════════════════════════════════════════ -->
+  <nav class="bottom-nav" aria-label="Main navigation">
+    <div class="bottom-nav-items">
+      <button class="bottom-nav-btn active" data-page="week" type="button">
+        <i class="bi bi-calendar3-week" aria-hidden="true"></i><span>Week</span>
+      </button>
+      <button class="bottom-nav-btn" data-page="homework" type="button">
+        <i class="bi bi-journal-text" aria-hidden="true"></i><span>Homework</span>
+      </button>
+      <button class="bottom-nav-btn" data-page="recurring" type="button">
+        <i class="bi bi-arrow-repeat" aria-hidden="true"></i><span>Recurring</span>
+      </button>
+      <button class="bottom-nav-btn" data-page="settings" type="button">
+        <i class="bi bi-gear-fill" aria-hidden="true"></i><span>Settings</span>
+      </button>
+    </div>
+  </nav>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="false"></div>
+
+  <script type="module" src="js/app.js"></script>
+  <script src="js/sw-register.js"></script>
+</body>
+</html>

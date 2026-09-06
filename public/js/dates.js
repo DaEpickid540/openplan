@@ -1,0 +1,121 @@
+// dates.js — every date in OpenPlan is a plain 'YYYY-MM-DD' key in the user's
+// own timezone. Never `new Date(key)` without going through parseKey(): the
+// bare Date constructor reads a bare ISO date as UTC midnight, which lands on
+// the previous day for anyone west of Greenwich — that is how a planner ends up
+// putting Monday's homework on Sunday.
+
+export const DAY_NAMES  = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const DAY_SHORT  = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const MS_DAY = 86400000;
+
+/** 'YYYY-MM-DD' for a Date, in local time. */
+export function toKey(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/** A local-midnight Date for a 'YYYY-MM-DD' key. */
+export function parseKey(key) {
+  const [y, m, d] = String(key).split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function todayKey() { return toKey(new Date()); }
+
+export function isValidKey(key) {
+  return typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key);
+}
+
+/** Key `n` days after `key` (n may be negative). */
+export function addDays(key, n) {
+  const d = parseKey(key);
+  d.setDate(d.getDate() + n);
+  return toKey(d);
+}
+
+export function addMonths(key, n) {
+  const d = parseKey(key);
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + n);
+  // Clamp for short months: 31 Jan + 1 month is 28/29 Feb, not 3 March.
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, last));
+  return toKey(d);
+}
+
+/** Whole days from `a` to `b`. Positive when `b` is later. */
+export function daysBetween(a, b) {
+  return Math.round((parseKey(b) - parseKey(a)) / MS_DAY);
+}
+
+/** 0 = Sunday … 6 = Saturday. */
+export function dow(key) { return parseKey(key).getDay(); }
+
+/** The key that starts the week containing `key`, given a week-start weekday. */
+export function startOfWeek(key, weekStart = 1) {
+  const d = parseKey(key);
+  const shift = (d.getDay() - weekStart + 7) % 7;
+  d.setDate(d.getDate() - shift);
+  return toKey(d);
+}
+
+/** The seven day keys of the week containing `key`. */
+export function weekDays(key, weekStart = 1) {
+  const first = startOfWeek(key, weekStart);
+  return Array.from({ length: 7 }, (_, i) => addDays(first, i));
+}
+
+/** "Mon 8" — the day-column heading. */
+export function shortDayLabel(key) {
+  const d = parseKey(key);
+  return `${DAY_SHORT[d.getDay()]} ${d.getDate()}`;
+}
+
+/** "Mar 8" */
+export function monthDayLabel(key) {
+  const d = parseKey(key);
+  return `${MONTH_SHORT[d.getMonth()]} ${d.getDate()}`;
+}
+
+/** "Mar 8, 2026" */
+export function longLabel(key) {
+  const d = parseKey(key);
+  return `${MONTH_SHORT[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
+/** "Mar 3 – 9" / "Feb 26 – Mar 4" / "Dec 29, 2025 – Jan 4, 2026" */
+export function rangeLabel(startKey, endKey) {
+  const a = parseKey(startKey), b = parseKey(endKey);
+  if (a.getFullYear() !== b.getFullYear()) {
+    return `${MONTH_SHORT[a.getMonth()]} ${a.getDate()}, ${a.getFullYear()} – ${MONTH_SHORT[b.getMonth()]} ${b.getDate()}, ${b.getFullYear()}`;
+  }
+  if (a.getMonth() !== b.getMonth()) {
+    return `${MONTH_SHORT[a.getMonth()]} ${a.getDate()} – ${MONTH_SHORT[b.getMonth()]} ${b.getDate()}`;
+  }
+  return `${MONTH_SHORT[a.getMonth()]} ${a.getDate()} – ${b.getDate()}`;
+}
+
+/** "Today" / "Tomorrow" / "Yesterday" / "in 4 days" / "5 days ago" / a date. */
+export function relativeLabel(key, from = todayKey()) {
+  const n = daysBetween(from, key);
+  if (n === 0)  return 'Today';
+  if (n === 1)  return 'Tomorrow';
+  if (n === -1) return 'Yesterday';
+  if (n > 1 && n <= 6)   return DAY_NAMES[dow(key)];
+  if (n < -1 && n >= -6) return `${-n} days ago`;
+  return monthDayLabel(key);
+}
+
+/** "1h 30m" from a minute count. */
+export function formatMinutes(min) {
+  const m = Math.max(0, Math.round(Number(min) || 0));
+  if (!m) return '';
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60), rem = m % 60;
+  return rem ? `${h}h ${rem}m` : `${h}h`;
+}

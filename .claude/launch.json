@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "openplan",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5173"],
+      "cwd": "public",
+      "port": 5173
+    }
+  ]
+}

@@ -1,0 +1,416 @@
+// store.js — the whole data layer.
+//
+// Everything lives in one localStorage key as one JSON document, and every
+// mutation goes through here so exactly one place writes it and exactly one
+// place notifies the UI. Pages never touch localStorage directly; if this ever
+// grows a backend, this file is the only one that changes.
+
+import { todayKey } from './dates.js';
+
+const KEY = 'openplan-data';
+const VERSION = 1;
+
+export const DEFAULT_SETTINGS = {
+  weekStart: 1,          // 0 = Sunday, 1 = Monday
+  carryOver: true,       // surface unfinished past tasks in the overdue banner
+  defaultSessionMin: 30, // one homework work-session, in minutes
+  showDoneLast: true,    // sink finished tasks to the bottom of their day
+};
+
+let state = null;
+const listeners = new Set();
+
+// ── Load / save ──────────────────────────────────────────────────────────────
+
+function blank() {
+  return {
+    version: VERSION,
+    settings: { ...DEFAULT_SETTINGS },
+    tasks: [],
+    assignments: [],
+    rules: [],
+    // 'ruleId|YYYY-MM-DD' → 'done' | 'skip'. Recurring occurrences are computed
+    // on the fly rather than written out, so this is the only per-occurrence
+    // state there is: what you ticked off, and what you detached or dismissed.
+    ruleState: {},
+  };
+}
+
+/** Reads the document, repairing anything a hand-edited import may have broken.
+ *  A planner that throws on load is a planner that has lost your week, so every
+ *  field falls back rather than failing. */
+function load() {
+  let raw = null;
+  try {
+    raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+  } catch {
+    console.warn('[store] saved data was not valid JSON — starting fresh');
+  }
+  const base = blank();
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    version: VERSION,
+    settings: { ...base.settings, ...(raw.settings || {}) },
+    tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
+    assignments: Array.isArray(raw.assignments) ? raw.assignments : [],
+    rules: Array.isArray(raw.rules) ? raw.rules : [],
+    ruleState: (raw.ruleState && typeof raw.ruleState === 'object') ? raw.ruleState : {},
+  };
+}
+
+function persist() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch (err) {
+    // Quota is the realistic failure. Say so rather than losing the edit
+    // silently — the in-memory state is still correct for this session.
+    console.error('[store] could not save', err);
+    emitError('Could not save — browser storage is full or blocked.');
+  }
+}
+
+function emitError(msg) {
+  window.dispatchEvent(new CustomEvent('openplan:error', { detail: msg }));
+}
+
+export function init() {
+  state = load();
+  // Another tab editing the same document should not leave this one stale.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY) return;
+    state = load();
+    notify();
+  });
+  return state;
+}
+
+export function subscribe(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function notify() { listeners.forEach(fn => fn(state)); }
+
+function commit() { persist(); notify(); }
+
+export function getState() { return state; }
+
+export function uid(prefix = 'i') {
+  return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
+// ── Settings ─────────────────────────────────────────────────────────────────
+
+export function getSettings() { return state.settings; }
+
+export function setSetting(key, value) {
+  state.settings = { ...state.settings, [key]: value };
+  commit();
+}
+
+// ── Tasks ────────────────────────────────────────────────────────────────────
+
+export function getTasks() { return state.tasks; }
+
+/** Tasks stored against one day key, in board order. */
+export function tasksOn(dateKey) {
+  return state.tasks
+    .filter(t => t.date === dateKey)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+
+export function unscheduledTasks() {
+  return state.tasks
+    .filter(t => !t.date && !t.done)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+
+/** Undone tasks dated strictly before `beforeKey`. */
+export function overdueTasks(beforeKey) {
+  return state.tasks
+    .filter(t => t.date && !t.done && t.date < beforeKey)
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function nextOrder(dateKey) {
+  const peers = state.tasks.filter(t => t.date === dateKey);
+  return peers.length ? Math.max(...peers.map(t => t.order ?? 0)) + 1 : 0;
+}
+
+export function addTask(fields = {}) {
+  const task = {
+    id: uid('t'),
+    title: String(fields.title || '').trim() || 'Untitled',
+    date: fields.date ?? null,
+    done: false,
+    doneAt: null,
+    priority: fields.priority || 'normal',
+    notes: fields.notes || '',
+    minutes: Number(fields.minutes) || 0,
+    course: fields.course || '',
+    assignmentId: fields.assignmentId || null,
+    ruleId: fields.ruleId || null,
+    order: fields.order ?? nextOrder(fields.date ?? null),
+    createdAt: Date.now(),
+  };
+  state.tasks.push(task);
+  commit();
+  return task;
+}
+
+export function updateTask(id, patch) {
+  const t = state.tasks.find(x => x.id === id);
+  if (!t) return null;
+  Object.assign(t, patch);
+  commit();
+  return t;
+}
+
+export function deleteTask(id) {
+  const i = state.tasks.findIndex(x => x.id === id);
+  if (i === -1) return null;
+  const [removed] = state.tasks.splice(i, 1);
+  commit();
+  return removed;
+}
+
+/** Re-inserts a deleted task with its id and order intact, so undo restores
+ *  the row where it was rather than appending it to the end of the day. */
+export function restoreTask(task) {
+  if (!task || state.tasks.some(t => t.id === task.id)) return;
+  state.tasks.push(task);
+  commit();
+}
+
+export function toggleTask(id) {
+  const t = state.tasks.find(x => x.id === id);
+  if (!t) return null;
+  t.done = !t.done;
+  t.doneAt = t.done ? Date.now() : null;
+  commit();
+  return t;
+}
+
+/** Moves a task to `dateKey` (null = the unscheduled tray), placing it before
+ *  `beforeId` when the drop landed on top of another row. */
+export function moveTask(id, dateKey, beforeId = null) {
+  const t = state.tasks.find(x => x.id === id);
+  if (!t) return null;
+  t.date = dateKey;
+
+  const peers = state.tasks
+    .filter(x => x.date === dateKey && x.id !== id)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const at = beforeId ? peers.findIndex(x => x.id === beforeId) : -1;
+  if (at === -1) peers.push(t); else peers.splice(at, 0, t);
+  peers.forEach((x, i) => { x.order = i; });
+
+  commit();
+  return t;
+}
+
+/** Bulk reschedule — used by "pull overdue into today". */
+export function moveTasks(ids, dateKey) {
+  const set = new Set(ids);
+  let order = nextOrder(dateKey);
+  state.tasks.forEach(t => {
+    if (set.has(t.id)) { t.date = dateKey; t.order = order++; }
+  });
+  commit();
+}
+
+export function clearCompleted(beforeKey = null) {
+  const before = state.tasks.length;
+  state.tasks = state.tasks.filter(t => !t.done || (beforeKey && t.date && t.date >= beforeKey));
+  commit();
+  return before - state.tasks.length;
+}
+
+// ── Assignments (homework) ───────────────────────────────────────────────────
+
+export function getAssignments() { return state.assignments; }
+
+export function addAssignment(fields = {}) {
+  const a = {
+    id: uid('a'),
+    title: String(fields.title || '').trim() || 'Untitled',
+    course: fields.course || '',
+    due: fields.due || null,
+    estMin: Number(fields.estMin) || 0,
+    notes: fields.notes || '',
+    priority: fields.priority || 'normal',
+    done: false,
+    doneAt: null,
+    createdAt: Date.now(),
+  };
+  state.assignments.push(a);
+  commit();
+  return a;
+}
+
+export function updateAssignment(id, patch) {
+  const a = state.assignments.find(x => x.id === id);
+  if (!a) return null;
+  Object.assign(a, patch);
+  commit();
+  return a;
+}
+
+/** Deleting an assignment also removes the work sessions it put on the board —
+ *  leaving orphaned "Study for X" rows behind is worse than losing them. */
+export function deleteAssignment(id) {
+  const i = state.assignments.findIndex(x => x.id === id);
+  if (i === -1) return null;
+  const [removed] = state.assignments.splice(i, 1);
+  const sessions = state.tasks.filter(t => t.assignmentId === id);
+  state.tasks = state.tasks.filter(t => t.assignmentId !== id);
+  commit();
+  return { assignment: removed, sessions };
+}
+
+export function toggleAssignment(id) {
+  const a = state.assignments.find(x => x.id === id);
+  if (!a) return null;
+  a.done = !a.done;
+  a.doneAt = a.done ? Date.now() : null;
+  // Finishing the assignment finishes whatever sessions are still open for it.
+  if (a.done) {
+    state.tasks.forEach(t => {
+      if (t.assignmentId === id && !t.done) { t.done = true; t.doneAt = Date.now(); }
+    });
+  }
+  commit();
+  return a;
+}
+
+export function sessionsFor(assignmentId) {
+  return state.tasks.filter(t => t.assignmentId === assignmentId);
+}
+
+export function replaceSessions(assignmentId, sessions) {
+  state.tasks = state.tasks.filter(t => t.assignmentId !== assignmentId);
+  sessions.forEach(s => {
+    state.tasks.push({
+      id: uid('t'),
+      title: s.title,
+      date: s.date,
+      done: false,
+      doneAt: null,
+      priority: s.priority || 'normal',
+      notes: '',
+      minutes: s.minutes || 0,
+      course: s.course || '',
+      assignmentId,
+      ruleId: null,
+      order: nextOrder(s.date),
+      createdAt: Date.now(),
+    });
+  });
+  commit();
+}
+
+/** Every course name in use, for the datalist on the assignment form. */
+export function courses() {
+  const set = new Set();
+  state.assignments.forEach(a => a.course && set.add(a.course));
+  state.tasks.forEach(t => t.course && set.add(t.course));
+  state.rules.forEach(r => r.course && set.add(r.course));
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
+// ── Recurring rules ──────────────────────────────────────────────────────────
+
+export function getRules() { return state.rules; }
+
+export function addRule(fields = {}) {
+  const r = {
+    id: uid('r'),
+    title: String(fields.title || '').trim() || 'Untitled',
+    freq: fields.freq || 'weekly',       // daily | weekly | interval | monthly
+    days: Array.isArray(fields.days) ? fields.days : [],
+    interval: Number(fields.interval) || 2,
+    dayOfMonth: Number(fields.dayOfMonth) || 1,
+    // Always dated: "every 3 days" and the weekly fallback both count from the
+    // start, so a rule without one silently never fires.
+    start: fields.start || todayKey(),
+    end: fields.end || null,
+    priority: fields.priority || 'normal',
+    course: fields.course || '',
+    minutes: Number(fields.minutes) || 0,
+    notes: fields.notes || '',
+    active: fields.active !== false,
+    createdAt: Date.now(),
+  };
+  state.rules.push(r);
+  commit();
+  return r;
+}
+
+export function updateRule(id, patch) {
+  const r = state.rules.find(x => x.id === id);
+  if (!r) return null;
+  Object.assign(r, patch);
+  commit();
+  return r;
+}
+
+export function deleteRule(id) {
+  const i = state.rules.findIndex(x => x.id === id);
+  if (i === -1) return null;
+  const [removed] = state.rules.splice(i, 1);
+  // Drop this rule's per-occurrence state too, so a later rule reusing the id
+  // (an import, say) cannot inherit ticks that were never its own.
+  Object.keys(state.ruleState).forEach(k => {
+    if (k.startsWith(`${id}|`)) delete state.ruleState[k];
+  });
+  commit();
+  return removed;
+}
+
+export function ruleStateFor(ruleId, dateKey) {
+  return state.ruleState[`${ruleId}|${dateKey}`] || null;
+}
+
+export function setRuleState(ruleId, dateKey, value) {
+  const k = `${ruleId}|${dateKey}`;
+  if (value) state.ruleState[k] = value;
+  else delete state.ruleState[k];
+  commit();
+}
+
+// ── Export / import ──────────────────────────────────────────────────────────
+
+export function exportJSON() {
+  return JSON.stringify({ ...state, exportedAt: new Date().toISOString() }, null, 2);
+}
+
+/** Replaces everything with the contents of a previously exported file.
+ *  Returns { ok, error } rather than throwing, because the caller is a file
+ *  picker and needs something to show the user. */
+export function importJSON(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { ok: false, error: 'That file is not valid JSON.' };
+  }
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.tasks)) {
+    return { ok: false, error: 'That does not look like an OpenPlan export.' };
+  }
+  const base = blank();
+  state = {
+    version: VERSION,
+    settings: { ...base.settings, ...(parsed.settings || {}) },
+    tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
+    assignments: Array.isArray(parsed.assignments) ? parsed.assignments : [],
+    rules: Array.isArray(parsed.rules) ? parsed.rules : [],
+    ruleState: (parsed.ruleState && typeof parsed.ruleState === 'object') ? parsed.ruleState : {},
+  };
+  commit();
+  return { ok: true };
+}
+
+export function clearAll() {
+  state = blank();
+  commit();
+}

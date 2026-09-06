@@ -1,0 +1,23 @@
+{
+  "name": "OpenPlan — Weekly Planner",
+  "short_name": "OpenPlan",
+  "description": "A week-at-a-glance planner: add tasks to any day, set repeating routines, and break homework into work sessions.",
+  "id": "/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "background_color": "#1a1a1e",
+  "theme_color": "#1a1a1e",
+  "orientation": "any",
+  "lang": "en-US",
+  "categories": ["productivity", "education"],
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
