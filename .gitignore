@@ -1,0 +1,8 @@
+# Firebase CLI local state — deploy caches and debug logs, not source
+.firebase/
+firebase-debug.log
+*-debug.log
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
