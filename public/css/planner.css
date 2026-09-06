@@ -546,6 +546,13 @@
   gap: 5px;
   flex-wrap: wrap;
 }
+
+/* The rule stated in words, in the editor, above the dates it produces. */
+.rule-summary {
+  font-size: 0.8rem;
+  color: var(--accent-text);
+  font-weight: 500;
+}
 .rule-next-pill {
   font-size: 0.6rem;
   color: var(--text-3);

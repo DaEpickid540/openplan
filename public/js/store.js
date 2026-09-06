@@ -326,10 +326,14 @@ export function addRule(fields = {}) {
   const r = {
     id: uid('r'),
     title: String(fields.title || '').trim() || 'Untitled',
-    freq: fields.freq || 'weekly',       // daily | weekly | interval | monthly
+    freq: fields.freq || 'weekly',   // daily | weekly | interval | monthly | nth
     days: Array.isArray(fields.days) ? fields.days : [],
-    interval: Number(fields.interval) || 2,
+    weekEvery: Number(fields.weekEvery) || 1,    // 1 weekly, 2 biweekly, 3 triweekly…
+    interval: Number(fields.interval) || 2,      // freq 'interval': every N days
     dayOfMonth: Number(fields.dayOfMonth) || 1,
+    monthEvery: Number(fields.monthEvery) || 1,  // 1 monthly, 3 quarterly, 12 yearly
+    nth: Number(fields.nth) || 1,                // 1-4, or -1 for the last one
+    nthDow: Number(fields.nthDow) || 0,
     // Always dated: "every 3 days" and the weekly fallback both count from the
     // start, so a rule without one silently never fires.
     start: fields.start || todayKey(),

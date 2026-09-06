@@ -49,8 +49,26 @@ Settings) and spreads them evenly across the days between today and the due date
 The sessions are ordinary tasks on the board, so they tick off and drag like
 anything else, and the assignment card shows how many are done.
 
-**Recurring** — repeat rules: every day, chosen weekdays, every N days, or
-monthly on a date. Occurrences are computed, not stored, so editing a rule
+**Recurring** — repeat rules, including the awkward cadences:
+
+| Pattern | How |
+| --- | --- |
+| Every day | *Every day* |
+| Mon / Wed / Fri | *Certain weekdays* |
+| Biweekly, triweekly, every 4th–8th week | *Certain weekdays* + **How often** |
+| Every 9 days (or any N) | *Every N days* |
+| The 15th, quarterly, annually | *Monthly, on a date* + **How often** |
+| 1st Monday, last Friday of the month | *Nth weekday of the month* |
+
+Week intervals are counted from the week the rule starts in, anchored to Monday
+regardless of your week-start setting — that setting is a display choice, and it
+must not silently shift which week a biweekly rule fires on. Month intervals count
+from the rule's start month. A row of one-click presets covers the common shapes,
+and the editor states the rule back in plain English above the next four dates it
+produces, because "every 3rd week on Fri" is not something anyone can verify by
+reading a form.
+
+Occurrences are computed, not stored, so editing a rule
 updates every future day at once. On the board, ticking one off marks only that
 day, and dragging one to another day detaches just that occurrence and leaves the
 rule alone.

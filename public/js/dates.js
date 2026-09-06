@@ -98,6 +98,42 @@ export function monthGridDays(key, weekStart = 1) {
   return Array.from({ length: rows * 7 }, (_, i) => addDays(gridStart, i));
 }
 
+/** Whole months from `a` to `b`, ignoring the day of the month. */
+export function monthsBetween(a, b) {
+  const x = parseKey(a), y = parseKey(b);
+  return (y.getFullYear() - x.getFullYear()) * 12 + (y.getMonth() - x.getMonth());
+}
+
+/** Whole weeks from `a` to `b`, measured between the Mondays of their weeks.
+ *
+ *  Deliberately anchored to Monday rather than to the user's week-start
+ *  setting: this is what decides whether a biweekly rule fires on a given week,
+ *  and that answer must not change because someone switched their board to
+ *  start on Sunday. The setting is a display choice; this is data.
+ */
+export function weeksBetween(a, b) {
+  return Math.round((parseKey(startOfWeek(b, 1)) - parseKey(startOfWeek(a, 1))) / (MS_DAY * 7));
+}
+
+/** The date of the nth `weekday` in the month containing `key`, as a day key.
+ *  `nth` is 1-4, or -1 for the last one. Returns null when the month has no
+ *  such day — plenty of months have only four Mondays, and a "5th Monday" rule
+ *  should skip those rather than silently landing somewhere else. */
+export function nthWeekdayOfMonth(key, weekday, nth) {
+  const d = parseKey(key);
+  const year = d.getFullYear(), month = d.getMonth();
+  const last = new Date(year, month + 1, 0).getDate();
+
+  if (nth === -1) {
+    const lastDow = new Date(year, month, last).getDay();
+    return toKey(new Date(year, month, last - ((lastDow - weekday + 7) % 7)));
+  }
+
+  const firstDow = new Date(year, month, 1).getDay();
+  const day = 1 + ((weekday - firstDow + 7) % 7) + (nth - 1) * 7;
+  return day > last ? null : toKey(new Date(year, month, day));
+}
+
 /** "September 2026" */
 export function monthTitle(key) {
   const d = parseKey(key);
