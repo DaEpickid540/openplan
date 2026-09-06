@@ -9,7 +9,7 @@
 // ship while browsers keep running the previous build's JavaScript, and every
 // deployed fix appears to do nothing at all.
 
-const CACHE = 'openplan-v2';
+const CACHE = 'openplan-v3';
 const SHELL = [
   './',
   './index.html',
@@ -23,6 +23,7 @@ const SHELL = [
   './js/ui.js',
   './js/week.js',
   './js/month.js',
+  './js/day-sheet.js',
   './js/homework.js',
   './js/rules.js',
   './js/recurring.js',

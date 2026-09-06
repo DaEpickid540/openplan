@@ -5,6 +5,42 @@
    homework list and the recurring-rule cards.
    ============================================================ */
 
+/* ── PERIOD SLIDE ────────────────────────────────────────────── */
+/* Stepping to the next week or month slides the new grid in from the side you
+   are travelling towards, so the direction of the jump is legible rather than
+   the board just blinking. Applied to the grid only — the toolbar stays put,
+   which is what makes the grid look like it is moving past a fixed frame.
+   The global prefers-reduced-motion rule in app.css collapses these to nothing. */
+.slide-next { animation: slideFromRight 0.26s cubic-bezier(0.22, 0.61, 0.36, 1); }
+.slide-prev { animation: slideFromLeft  0.26s cubic-bezier(0.22, 0.61, 0.36, 1); }
+
+@keyframes slideFromRight {
+  from { opacity: 0; transform: translateX(4%); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes slideFromLeft {
+  from { opacity: 0; transform: translateX(-4%); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* The date label swaps under a fixed frame, so it gets the same treatment at a
+   shorter distance — a big text slide reads as a glitch. */
+.label-next { animation: labelFromRight 0.26s ease; }
+.label-prev { animation: labelFromLeft  0.26s ease; }
+
+@keyframes labelFromRight {
+  from { opacity: 0; transform: translateX(10px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes labelFromLeft {
+  from { opacity: 0; transform: translateX(-10px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* The grids sit in a clipping frame so a sliding board never pushes the page
+   sideways mid-animation. */
+.slide-frame { overflow-x: clip; }
+
 /* ── WEEK TOOLBAR ────────────────────────────────────────────── */
 .week-toolbar {
   display: flex;
@@ -93,7 +129,26 @@
   padding: 10px 12px 9px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  width: 100%;
+  text-align: left;
+  background: none;
+  color: inherit;
+  transition: background var(--tr);
 }
+.day-head:hover { background: var(--accent-bg); }
+.day-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* The expand affordance only shows on hover — a permanent icon in every one of
+   seven headings is noise on a board you are meant to read at a glance. */
+.day-head-expand {
+  font-size: 0.68rem;
+  color: var(--accent-text);
+  opacity: 0;
+  transition: opacity var(--tr);
+  margin-left: 2px;
+}
+.day-head:hover .day-head-expand,
+.day-head:focus-visible .day-head-expand { opacity: 1; }
 .day-name {
   font-size: 0.62rem;
   font-weight: 700;

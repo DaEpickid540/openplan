@@ -7,6 +7,8 @@ break homework into work sessions that land on the days you actually have left.
 It is a static site — no build step, no server, no account. Everything is stored
 in your browser.
 
+Live at **<https://openplan.web.app>**.
+
 ## Running it
 
 ```bash
@@ -16,6 +18,18 @@ python -m http.server 5173 --directory public
 Then open <http://localhost:5173>. Any static server works; it must be served
 over `http://` rather than opened as a file, because the app is built from ES
 modules.
+
+## Deploying
+
+Firebase Hosting, in the `personal-suite-ca587` project on the `openplan` site:
+
+```bash
+firebase deploy --only hosting
+```
+
+`firebase.json` serves `public/` as-is. `sw.js`, `index.html` and the JS/CSS are
+sent `no-cache` — the filenames carry no content hash, so a cached module would
+pin the app to an old build; images and fonts get a week.
 
 ## What is in it
 
@@ -38,10 +52,18 @@ have lost track of.
 
 **Month** — the whole month at a glance, which is the one thing a seven-day board
 structurally cannot show you: where the due dates land. Cells list what is on each
-day with homework deadlines flagged, and picking a day opens a sheet with its full
-list — tick things off, add something, or jump straight to that week on the board.
-Below 780px the cells swap their text rows for a dot strip, since seven columns is
-the one thing a calendar cannot give up.
+day with homework deadlines flagged. Below 780px they swap their text rows for a
+dot strip, since seven columns is the one thing a calendar cannot give up.
+
+**The day sheet** — picking any day opens it full screen: the complete list for
+that day, a quick-add, and a jump through to that week on the board. It repaints
+in place as you tick things off rather than closing after each one. Reachable from
+a month cell and from any day heading on the week board.
+
+Stepping between weeks or months slides the grid in from the side you are
+travelling towards, so the direction of the jump is legible rather than the board
+just blinking. Only navigation animates — ticking a task off re-renders through
+the same path and stays still.
 
 **Homework** — assignments with a class, a due date and a rough estimate. *Plan
 sessions* splits the estimate into chunks (30 minutes by default, set in
@@ -102,7 +124,8 @@ public/
   js/dates.js         'YYYY-MM-DD' date helpers (local time, never UTC)
   js/recurring.js     rules → the occurrences a day shows
   js/week.js          the board
-  js/month.js         the month calendar and its day sheet
+  js/month.js         the month calendar
+  js/day-sheet.js     the fullscreen day view, opened from month and week
   js/homework.js      assignments and the session planner
   js/rules.js         the Recurring page and its editor
   js/settings.js      preferences, export/import

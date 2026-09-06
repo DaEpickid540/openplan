@@ -11,7 +11,8 @@ import * as store from './store.js';
 import { occurrencesOn } from './recurring.js';
 import { parseQuickAdd } from './quickadd.js';
 import { openTaskEditor } from './task-editor.js';
-import { esc, el, toast } from './ui.js';
+import { openDaySheet } from './day-sheet.js';
+import { esc, el, toast, playAnim } from './ui.js';
 import { detachOccurrence } from './recurring.js';
 import {
   todayKey, addDays, weekDays, startOfWeek, rangeLabel, shortDayLabel, parseKey,
@@ -21,10 +22,20 @@ import {
 let viewKey = todayKey();     // any day inside the week being shown
 let dragId = null;            // task id currently being dragged
 let pendingFocus = null;      // { day, value } — quick-add box to restore
+let pendingSlide = null;      // 'next' | 'prev' — set by navigation, not by edits
 
-export function goToWeek(key) { viewKey = key; render(); }
-export function stepWeek(n)   { viewKey = addDays(viewKey, n * 7); render(); }
-export function goToday()     { viewKey = todayKey(); render(); }
+/** Moves the board and remembers which way it travelled, so render() can slide
+ *  the grid in from that side. Only navigation sets this: a task being ticked
+ *  re-renders through the same path and must not animate. */
+function moveTo(key) {
+  if (key !== viewKey) pendingSlide = key > viewKey ? 'next' : 'prev';
+  viewKey = key;
+  render();
+}
+
+export function goToWeek(key) { moveTo(key); }
+export function stepWeek(n)   { moveTo(addDays(viewKey, n * 7)); }
+export function goToday()     { moveTo(todayKey()); }
 export function currentWeekStart() {
   return startOfWeek(viewKey, store.getSettings().weekStart);
 }
@@ -45,6 +56,12 @@ export function render() {
   const grid = el('weekGrid');
   grid.innerHTML = days.map(d => dayColumn(d, today, settings)).join('');
   renderTray();
+
+  if (pendingSlide) {
+    playAnim(grid, `slide-${pendingSlide}`);
+    playAnim(el('weekRange'), `label-${pendingSlide}`);
+    pendingSlide = null;
+  }
 
   wireBoard();
   restoreFocus();
@@ -126,11 +143,13 @@ function dayColumn(dateKey, today, settings) {
 
   return `
     <section class="${classes.join(' ')}" data-day="${dateKey}" aria-label="${esc(shortDayLabel(dateKey))}">
-      <header class="day-head">
+      <button class="day-head" type="button" data-day-open="${dateKey}"
+              aria-label="Open ${esc(shortDayLabel(dateKey))} full screen">
         <span class="day-name">${DAY_SHORT[d.getDay()]}</span>
         <span class="day-date">${d.getDate()}</span>
         <span class="day-head-count${items.length && done === items.length ? ' all-done' : ''}">${countLabel}</span>
-      </header>
+        <span class="day-head-expand" aria-hidden="true"><i class="bi bi-arrows-angle-expand"></i></span>
+      </button>
       <div class="day-tasks" data-drop="${dateKey}">
         ${items.length ? items.map(taskRow).join('') : '<div class="day-empty">—</div>'}
       </div>
@@ -204,6 +223,9 @@ function wireBoard() {
       toggle(btn.dataset.toggle);
     });
   });
+
+  root.querySelectorAll('[data-day-open]').forEach(head =>
+    head.addEventListener('click', () => openDaySheet(head.dataset.dayOpen)));
 
   root.querySelectorAll('[data-open]').forEach(main => {
     main.addEventListener('click', () => {
@@ -335,6 +357,13 @@ export function initWeekPage() {
   el('prevWeekBtn').addEventListener('click', () => stepWeek(-1));
   el('nextWeekBtn').addEventListener('click', () => stepWeek(1));
   el('todayBtn').addEventListener('click', goToday);
+
+  // The day sheet can send you here from the month view; it dispatches rather
+  // than importing this module, which would close an import cycle.
+  window.addEventListener('openplan:goto-week', (e) => {
+    document.querySelector('[data-page="week"]')?.click();
+    goToWeek(e.detail);
+  });
 
   el('trayAddInput').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;

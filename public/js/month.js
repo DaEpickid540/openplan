@@ -1,28 +1,36 @@
-// month.js — the month calendar, and the day sheet behind a cell.
+// month.js — the month calendar.
 //
 // The week board is where you work; the month is where you look ahead. So this
-// view is read-mostly: it shows what each day holds and, crucially, where the
-// due dates land — the thing a seven-day board structurally cannot tell you.
-// Editing happens in the day sheet a cell opens, which reuses the same task
-// rows and the same editor as the board.
+// view is read-only: it shows what each day holds and, crucially, where the due
+// dates land — the thing a seven-day board structurally cannot tell you.
+// Editing happens in the day sheet a cell opens (day-sheet.js), which the week
+// board opens from its day headings too.
 
 import * as store from './store.js';
-import { occurrencesOn } from './recurring.js';
-import { parseQuickAdd } from './quickadd.js';
-import { openTaskEditor } from './task-editor.js';
-import { goToWeek } from './week.js';
-import { esc, el, showModal, closeModal } from './ui.js';
+import { openDaySheet, itemsOn } from './day-sheet.js';
+import { esc, el, playAnim } from './ui.js';
 import {
   todayKey, addMonths, monthGridDays, monthTitle, sameMonth, weekdayHeadings,
-  parseKey, longLabel, formatMinutes, DAY_NAMES, DAY_SHORT, DAY_MIN,
+  parseKey, longLabel, DAY_SHORT, DAY_MIN,
 } from './dates.js';
 
 const MAX_PILLS = 3;   // rows shown in a cell before it collapses to "+N more"
 
 let viewKey = todayKey();
+let pendingSlide = null;   // 'next' | 'prev' — set by navigation, not by edits
 
-export function stepMonth(n) { viewKey = addMonths(viewKey, n); render(); }
-export function goThisMonth() { viewKey = todayKey(); render(); }
+/** Moves the calendar and remembers which way, so render() can slide the grid
+ *  in from that side. Edits re-render through the same path and must not
+ *  animate, which is why only these entry points set it. */
+function moveTo(key) {
+  if (!sameMonth(key, viewKey)) pendingSlide = key > viewKey ? 'next' : 'prev';
+  viewKey = key;
+  render();
+}
+
+export function stepMonth(n) { moveTo(addMonths(viewKey, n)); }
+export function goThisMonth() { moveTo(todayKey()); }
+export { openDaySheet };
 
 // ── Render ───────────────────────────────────────────────────────────────────
 
@@ -45,20 +53,17 @@ export function render() {
     .map((d, i) => `<div class="month-dow-cell"><span class="month-dow-long">${d}</span><span class="month-dow-short">${min[i]}</span></div>`)
     .join('');
 
-  el('monthGrid').innerHTML = days.map(d => cell(d, today)).join('');
+  const grid = el('monthGrid');
+  grid.innerHTML = days.map(d => cell(d, today)).join('');
   renderSummary(days, today);
-  wire();
-}
 
-/** Everything on a day, in the order a cell should list it: what is due first,
- *  then routine, then the day's own tasks. */
-function itemsOn(dateKey) {
-  const due = store.getAssignments()
-    .filter(a => a.due === dateKey)
-    .map(a => ({ kind: 'due', id: a.id, title: a.title, done: a.done, course: a.course, priority: a.priority }));
-  const tasks = [...occurrencesOn(dateKey), ...store.tasksOn(dateKey)]
-    .map(t => ({ kind: 'task', ...t }));
-  return { due, tasks };
+  if (pendingSlide) {
+    playAnim(grid, `slide-${pendingSlide}`);
+    playAnim(el('monthTitle'), `label-${pendingSlide}`);
+    pendingSlide = null;
+  }
+
+  wire();
 }
 
 function cell(dateKey, today) {
@@ -137,120 +142,6 @@ function wire() {
     c.addEventListener('click', () => openDaySheet(c.dataset.cell)));
 }
 
-// ── Day sheet ────────────────────────────────────────────────────────────────
-
-/** The modal a cell opens: the day's full list, a quick-add, and a way through
- *  to the week board. It re-renders itself in place after each change rather
- *  than closing — ticking three things off a Saturday should not cost three
- *  round trips through the calendar. */
-export function openDaySheet(dateKey) {
-  const box = showModal({
-    title: longLabel(dateKey),
-    sub: DAY_NAMES[parseKey(dateKey).getDay()],
-    body: `
-      <div class="modal-body">
-        <div class="sheet-list" id="sheetList"></div>
-        <div class="field">
-          <label class="field-label" for="sheetAdd">Add to this day</label>
-          <input id="sheetAdd" class="text-input" type="text" autocomplete="off"
-                 placeholder="Something to do — #Class ~30m ! work here too" />
-        </div>
-      </div>
-      <div class="modal-actions">
-        <button class="btn btn--ghost btn--sm" type="button" data-act="week">
-          <i class="bi bi-calendar3-week" aria-hidden="true"></i> Open in week view
-        </button>
-        <span class="spacer"></span>
-        <button class="btn btn--primary" type="button" data-act="done">Done</button>
-      </div>`,
-  });
-
-  const list = box.querySelector('#sheetList');
-
-  const paint = () => {
-    const { due, tasks } = itemsOn(dateKey);
-    list.innerHTML = [
-      due.length ? `<div class="section-label">Due today</div>` : '',
-      ...due.map(a => `
-        <div class="sheet-row sheet-row--due">
-          <i class="bi bi-flag-fill" aria-hidden="true"></i>
-          <span class="sheet-row-title${a.done ? ' sheet-row-title--done' : ''}">${esc(a.title)}</span>
-          ${a.course ? `<span class="badge badge--info">${esc(a.course)}</span>` : ''}
-        </div>`),
-      tasks.length ? `<div class="section-label">Tasks</div>` : '',
-      ...tasks.map(t => `
-        <div class="sheet-row">
-          <button class="task-check" type="button" data-sheet-toggle="${esc(t.id)}"
-                  aria-label="${t.done ? 'Mark not done' : 'Mark done'}" aria-pressed="${t.done}">
-            <i class="bi bi-check-lg" aria-hidden="true"></i>
-          </button>
-          <button class="sheet-row-open" type="button" data-sheet-open="${esc(t.id)}">
-            <span class="sheet-row-title${t.done ? ' sheet-row-title--done' : ''}">${esc(t.title)}</span>
-            ${sheetMeta(t)}
-          </button>
-        </div>`),
-      (!due.length && !tasks.length)
-        ? '<p class="empty-state">Nothing on this day yet.</p>' : '',
-    ].join('');
-
-    list.querySelectorAll('[data-sheet-toggle]').forEach(b =>
-      b.addEventListener('click', () => { toggleItem(b.dataset.sheetToggle); paint(); }));
-
-    list.querySelectorAll('[data-sheet-open]').forEach(b =>
-      b.addEventListener('click', () => {
-        const item = itemById(b.dataset.sheetOpen, dateKey);
-        // The editor is a modal too, so it replaces this sheet; reopening on
-        // close puts the user back where they were.
-        if (item) openTaskEditor(item, () => openDaySheet(dateKey));
-      }));
-  };
-
-  const add = box.querySelector('#sheetAdd');
-  add.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
-    const parsed = parseQuickAdd(add.value);
-    if (!parsed.title) return;
-    store.addTask({ ...parsed, date: dateKey });
-    add.value = '';
-    paint();
-  });
-
-  box.querySelector('[data-act=done]').addEventListener('click', () => closeModal());
-  box.querySelector('[data-act=week]').addEventListener('click', () => {
-    closeModal();
-    document.querySelector('[data-page="week"]').click();
-    goToWeek(dateKey);
-  });
-
-  paint();
-  add.focus();
-}
-
-function sheetMeta(t) {
-  const bits = [];
-  if (t.course)  bits.push(`<span class="task-tag task-tag--course">${esc(t.course)}</span>`);
-  if (t.minutes) bits.push(`<span class="task-tag"><i class="bi bi-clock"></i>${esc(formatMinutes(t.minutes))}</span>`);
-  if (t.ruleId)  bits.push(`<span class="task-tag"><i class="bi bi-arrow-repeat"></i>repeats</span>`);
-  return bits.length ? `<span class="task-meta">${bits.join('')}</span>` : '';
-}
-
-function itemById(id, dateKey) {
-  if (String(id).startsWith('r:')) {
-    const ruleId = String(id).split(':')[1];
-    return occurrencesOn(dateKey).find(o => o.ruleId === ruleId) || null;
-  }
-  return store.getTasks().find(t => t.id === id) || null;
-}
-
-function toggleItem(id) {
-  if (String(id).startsWith('r:')) {
-    const [, ruleId, dateKey] = String(id).split(':');
-    const now = store.ruleStateFor(ruleId, dateKey);
-    store.setRuleState(ruleId, dateKey, now === 'done' ? null : 'done');
-    return;
-  }
-  store.toggleTask(id);
-}
 
 // ── Page setup ───────────────────────────────────────────────────────────────
 

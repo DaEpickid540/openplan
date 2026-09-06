@@ -11,6 +11,21 @@ export function esc(s) {
 
 export function el(id) { return document.getElementById(id); }
 
+const SLIDE_CLASSES = ['slide-next', 'slide-prev', 'label-next', 'label-prev'];
+
+/** Replays a one-shot animation class on an element.
+ *
+ *  Removing and re-adding the class in the same frame does nothing at all: the
+ *  browser only starts an animation when the class was absent at a style
+ *  recalculation, so stepping twice quickly would animate once. Reading
+ *  offsetWidth in between forces that recalculation. */
+export function playAnim(node, className) {
+  if (!node || !className) return;
+  node.classList.remove(...SLIDE_CLASSES);
+  void node.offsetWidth;
+  node.classList.add(className);
+}
+
 // ── Toasts ───────────────────────────────────────────────────────────────────
 
 /** Shows a toast. Pass `undo` to add an Undo affordance — every destructive
@@ -54,22 +69,43 @@ let openModal = null;
  *  backdrop, and Escape — because a dialog you can only leave one way is the
  *  kind of thing that gets noticed on a phone.
  */
-export function showModal({ title, sub = '', body, wide = false, onClose = null }) {
+export function showModal({ title, sub = '', body, wide = false, fullscreen = false, onClose = null }) {
   closeModal();
 
   const overlay = document.createElement('div');
-  overlay.className = 'modal';
+  overlay.className = `modal${fullscreen ? ' modal--full' : ''}`;
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.innerHTML = `
-    <div class="modal-box${wide ? ' modal-box--wide' : ''}">
-      <button class="modal-close" type="button" aria-label="Close">
-        <i class="bi bi-x-lg" aria-hidden="true"></i>
-      </button>
-      <h2 class="modal-title">${esc(title)}</h2>
-      ${sub ? `<p class="modal-sub">${esc(sub)}</p>` : ''}
-      ${body}
-    </div>`;
+
+  // Fullscreen gets a bar across the top instead of a floating close button,
+  // and wraps the caller's markup in a scroller so the bar stays put. The body
+  // contract is the same either way — .modal-body then .modal-actions — so no
+  // caller has to know which shape it is being rendered into.
+  overlay.innerHTML = fullscreen
+    ? `<div class="modal-box modal-box--full">
+         <header class="modal-full-head">
+           <div class="modal-full-bar">
+             <div class="modal-full-heading">
+               <h2 class="modal-title">${esc(title)}</h2>
+               ${sub ? `<p class="modal-sub">${esc(sub)}</p>` : ''}
+             </div>
+             <button class="modal-close" type="button" aria-label="Close">
+               <i class="bi bi-x-lg" aria-hidden="true"></i>
+             </button>
+           </div>
+         </header>
+         <div class="modal-full-scroll">
+           <div class="modal-full-inner">${body}</div>
+         </div>
+       </div>`
+    : `<div class="modal-box${wide ? ' modal-box--wide' : ''}">
+         <button class="modal-close" type="button" aria-label="Close">
+           <i class="bi bi-x-lg" aria-hidden="true"></i>
+         </button>
+         <h2 class="modal-title">${esc(title)}</h2>
+         ${sub ? `<p class="modal-sub">${esc(sub)}</p>` : ''}
+         ${body}
+       </div>`;
 
   const close = () => {
     overlay.remove();

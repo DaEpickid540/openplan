@@ -12,6 +12,7 @@ import { todayKey, longLabel, daysBetween } from './dates.js';
 
 import * as week from './week.js';
 import * as month from './month.js';
+import { openDaySheet } from './day-sheet.js';
 import * as homework from './homework.js';
 import * as rules from './rules.js';
 import * as settings from './settings.js';
@@ -153,7 +154,7 @@ function initShortcuts() {
         e.preventDefault();
         if (current === 'homework') { homework.openAssignmentEditor(); break; }
         if (current === 'recurring') { rules.openRuleEditor(); break; }
-        if (current === 'month') { month.openDaySheet(todayKey()); break; }
+        if (current === 'month') { openDaySheet(todayKey()); break; }
         // On the board, "new" means the quick-add box for today — or the first
         // day on screen when today is not in the week being viewed.
         const box = document.querySelector(`[data-add="${todayKey()}"]`)
