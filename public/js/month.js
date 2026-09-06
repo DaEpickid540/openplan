@@ -8,6 +8,7 @@
 
 import * as store from './store.js';
 import { openDaySheet, itemsOn } from './day-sheet.js';
+import { enableSwipe } from './swipe.js';
 import { esc, el, playAnim } from './ui.js';
 import {
   todayKey, addMonths, monthGridDays, monthTitle, sameMonth, weekdayHeadings,
@@ -150,4 +151,11 @@ export function initMonthPage() {
   el('nextMonthBtn').addEventListener('click', () => stepMonth(1));
   el('thisMonthBtn').addEventListener('click', goThisMonth);
   el('monthAddBtn').addEventListener('click', () => openDaySheet(todayKey()));
+
+  // Same gesture as the week board — a calendar that did not answer a swipe
+  // while the board beside it did would just read as broken.
+  enableSwipe(el('monthGrid').parentElement, {
+    onNext: () => stepMonth(1),
+    onPrev: () => stepMonth(-1),
+  });
 }

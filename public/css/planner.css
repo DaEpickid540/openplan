@@ -38,8 +38,13 @@
 }
 
 /* The grids sit in a clipping frame so a sliding board never pushes the page
-   sideways mid-animation. */
-.slide-frame { overflow-x: clip; }
+   sideways mid-animation. pan-y hands the browser the vertical axis and keeps
+   the horizontal for the swipe handler, so scrolling the board stays native
+   while a sideways drag reaches us without being fought for. */
+.slide-frame {
+  overflow-x: clip;
+  touch-action: pan-y;
+}
 
 /* ── WEEK TOOLBAR ────────────────────────────────────────────── */
 .week-toolbar {

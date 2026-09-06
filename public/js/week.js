@@ -12,6 +12,7 @@ import { occurrencesOn } from './recurring.js';
 import { parseQuickAdd } from './quickadd.js';
 import { openTaskEditor } from './task-editor.js';
 import { openDaySheet } from './day-sheet.js';
+import { enableSwipe } from './swipe.js';
 import { esc, el, toast, playAnim } from './ui.js';
 import { detachOccurrence } from './recurring.js';
 import {
@@ -357,6 +358,11 @@ export function initWeekPage() {
   el('prevWeekBtn').addEventListener('click', () => stepWeek(-1));
   el('nextWeekBtn').addEventListener('click', () => stepWeek(1));
   el('todayBtn').addEventListener('click', goToday);
+
+  enableSwipe(el('weekGrid').parentElement, {
+    onNext: () => stepWeek(1),
+    onPrev: () => stepWeek(-1),
+  });
 
   // The day sheet can send you here from the month view; it dispatches rather
   // than importing this module, which would close an import cycle.

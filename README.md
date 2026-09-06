@@ -65,6 +65,12 @@ travelling towards, so the direction of the jump is legible rather than the boar
 just blinking. Only navigation animates — ticking a task off re-renders through
 the same path and stays still.
 
+**Swipe** left or right on the board or the calendar to step a week or a month.
+The grid follows your finger at half speed so the gesture can be abandoned by
+letting go early, and only commits past 56px. It is touch-only: a mouse drag
+still starts a task drag, which is why this is not built on pointer events.
+Vertical wins ties on the axis lock, so scrolling the board never stutters.
+
 **Homework** — assignments with a class, a due date and a rough estimate. *Plan
 sessions* splits the estimate into chunks (30 minutes by default, set in
 Settings) and spreads them evenly across the days between today and the due date.
@@ -126,6 +132,7 @@ public/
   js/week.js          the board
   js/month.js         the month calendar
   js/day-sheet.js     the fullscreen day view, opened from month and week
+  js/swipe.js         touch swipe-to-step, shared by both grids
   js/homework.js      assignments and the session planner
   js/rules.js         the Recurring page and its editor
   js/settings.js      preferences, export/import
