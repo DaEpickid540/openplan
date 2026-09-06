@@ -6,7 +6,10 @@
 
 export const DAY_NAMES  = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const DAY_SHORT  = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const DAY_MIN    = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 export const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'];
 
 const MS_DAY = 86400000;
 
@@ -68,6 +71,42 @@ export function startOfWeek(key, weekStart = 1) {
 export function weekDays(key, weekStart = 1) {
   const first = startOfWeek(key, weekStart);
   return Array.from({ length: 7 }, (_, i) => addDays(first, i));
+}
+
+/** The first of the month containing `key`. */
+export function startOfMonth(key) {
+  const d = parseKey(key);
+  return toKey(new Date(d.getFullYear(), d.getMonth(), 1));
+}
+
+export function daysInMonth(key) {
+  const d = parseKey(key);
+  return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+}
+
+export function sameMonth(a, b) { return a.slice(0, 7) === b.slice(0, 7); }
+
+/** Every day key the month grid shows: whole weeks, so the first row starts on
+ *  the week-start weekday and the last row ends on its eve. The leading and
+ *  trailing days belong to the neighbouring months and are rendered dimmed —
+ *  a calendar with ragged ends is harder to read than one with a few greys. */
+export function monthGridDays(key, weekStart = 1) {
+  const first = startOfMonth(key);
+  const gridStart = startOfWeek(first, weekStart);
+  const total = daysBetween(gridStart, first) + daysInMonth(key);
+  const rows = Math.ceil(total / 7);
+  return Array.from({ length: rows * 7 }, (_, i) => addDays(gridStart, i));
+}
+
+/** "September 2026" */
+export function monthTitle(key) {
+  const d = parseKey(key);
+  return `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** Weekday labels in the order the grid shows them. */
+export function weekdayHeadings(weekStart = 1, labels = DAY_SHORT) {
+  return Array.from({ length: 7 }, (_, i) => labels[(weekStart + i) % 7]);
 }
 
 /** "Mon 8" — the day-column heading. */

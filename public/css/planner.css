@@ -65,7 +65,10 @@
   border-radius: var(--r);
   display: flex;
   flex-direction: column;
-  min-height: 190px;
+  /* A day slot is a place you drop things into, so it wants room even when it
+     is empty — a column sized to its contents is a two-line target on exactly
+     the days you are trying to fill. */
+  min-height: 340px;
   overflow: hidden;
   transition: border-color var(--tr), background var(--tr);
 }
@@ -120,7 +123,14 @@
   padding: 8px;
   flex: 1;
   min-height: 46px;
+  /* Scrolls rather than growing without bound: one overloaded Wednesday must
+     not set the height of every other day on the board. */
+  overflow-y: auto;
+  max-height: 62vh;
 }
+.day-tasks::-webkit-scrollbar { width: 3px; }
+.day-tasks::-webkit-scrollbar-track { background: transparent; }
+.day-tasks::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 
 .day-empty {
   font-size: 0.68rem;
@@ -277,6 +287,171 @@
 }
 .overdue-banner .overdue-text { font-size: 0.75rem; color: var(--text-2); }
 .overdue-banner .overdue-text strong { color: var(--warning-text); }
+
+/* ── MONTH CALENDAR ──────────────────────────────────────────── */
+.month-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.month-title {
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  color: var(--text);
+  white-space: nowrap;
+  min-width: 168px;
+  text-align: center;
+}
+.month-summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.7rem;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.month-summary-sep { opacity: 0.5; }
+
+.month-dow {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.month-dow-cell {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  text-align: center;
+  padding: 2px 0;
+}
+.month-dow-short { display: none; }
+
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.month-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: stretch;
+  text-align: left;
+  min-height: 132px;
+  padding: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: inherit;
+  overflow: hidden;
+  transition: border-color var(--tr), background var(--tr), transform var(--tr);
+}
+.month-cell:hover { border-color: var(--accent-text); transform: translateY(-1px); }
+.month-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.month-cell--weekend { background: color-mix(in srgb, var(--bg-card) 92%, var(--bg-inset)); }
+/* Days from the neighbouring months stay visible but recede — they are context
+   for the week rows, not part of the month you are reading. */
+.month-cell--outside { opacity: 0.42; }
+.month-cell--past .month-date { opacity: 0.65; }
+.month-cell--today { border-color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-border); }
+.month-cell--today .month-date { color: var(--accent-text); font-weight: 700; }
+
+.month-cell-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.month-date {
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  line-height: 1;
+  color: var(--text);
+}
+.month-cell-count {
+  font-size: 0.58rem;
+  font-weight: 600;
+  color: var(--text-3);
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  padding: 0 6px;
+}
+
+.month-pills { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+
+.month-pill {
+  display: block;
+  font-size: 0.63rem;
+  line-height: 1.35;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--bg-inset);
+  border-left: 2px solid var(--border);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.month-pill--high   { border-left-color: var(--danger-text); }
+.month-pill--repeat { border-left-color: var(--info-text); }
+.month-pill--due {
+  border-left-color: var(--warning-text);
+  color: var(--warning-text);
+  background: var(--warning-bg);
+}
+.month-pill--due i { font-size: 0.58rem; margin-right: 3px; }
+.month-pill--done { color: var(--text-3); text-decoration: line-through; opacity: 0.75; }
+
+.month-more { font-size: 0.58rem; color: var(--text-3); padding-left: 2px; }
+
+/* The dot strip is the compact stand-in for the pills on narrow screens. */
+.month-dots { display: none; gap: 3px; flex-wrap: wrap; }
+.month-dot {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.month-dot--due  { background: var(--warning-text); }
+.month-dot--high { background: var(--danger-text); }
+.month-dot--done { background: var(--success-text); opacity: 0.6; }
+
+/* ── DAY SHEET (month cell → modal) ──────────────────────────── */
+.sheet-list { display: flex; flex-direction: column; gap: 4px; }
+.sheet-list .section-label { margin: 8px 0 2px; }
+.sheet-list .section-label:first-child { margin-top: 0; }
+
+.sheet-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 7px 8px;
+  border-radius: var(--r-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+.sheet-row--due { align-items: center; color: var(--warning-text); border-color: var(--warning-border); background: var(--warning-bg); }
+.sheet-row--due i { font-size: 0.72rem; }
+
+.sheet-row-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+}
+.sheet-row-title { display: block; font-size: 0.78rem; color: var(--text); word-break: break-word; }
+.sheet-row-title--done { text-decoration: line-through; color: var(--text-3); }
+.sheet-row-open:hover .sheet-row-title { color: var(--accent-text); }
 
 /* ── HOMEWORK ────────────────────────────────────────────────── */
 .hw-group { margin-bottom: 18px; }
@@ -459,17 +634,42 @@ kbd {
 }
 
 /* ── RESPONSIVE BOARD ────────────────────────────────────────── */
-@media (max-width: 1450px) { .week-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 1100px) { .week-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 860px)  { .week-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1450px) {
+  .week-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .day-col { min-height: 300px; }
+}
+@media (max-width: 1100px) {
+  .week-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .month-cell { min-height: 112px; }
+}
+@media (max-width: 860px)  {
+  .week-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .day-col { min-height: 260px; }
+}
+
+/* The calendar keeps its seven columns at every width — a month laid out any
+   other way stops being a month. Below this the cells drop their text pills
+   for a dot strip, which is the most a 46px-wide cell can carry honestly. */
+@media (max-width: 780px) {
+  .month-cell { min-height: 72px; padding: 6px 4px; gap: 4px; }
+  .month-pills { display: none; }
+  .month-dots { display: flex; }
+  .month-date { font-size: 0.82rem; }
+  .month-dow-long { display: none; }
+  .month-dow-short { display: inline; }
+  .month-grid, .month-dow { gap: 4px; }
+  .month-title { min-width: 0; flex: 1; }
+}
+
 @media (max-width: 560px)  {
   .week-grid { grid-template-columns: 1fr; }
   .week-range { min-width: 0; flex: 1; }
   /* Stacked, a fixed column height turns an empty week into a long scroll —
      let each day be as tall as what is actually in it. */
-  .day-col { min-height: 0; }
-  .day-tasks { min-height: 0; }
+  .day-col { min-height: 132px; }
+  .day-tasks { min-height: 0; max-height: none; }
   .day-empty { padding: 4px; }
+  .month-cell { min-height: 60px; }
   .tray-inner .task { width: 100%; }
   .hw-card { flex-direction: column; }
   .hw-actions { justify-content: flex-start; }

@@ -11,12 +11,14 @@ import { el, toast, isModalOpen, closeModal } from './ui.js';
 import { todayKey, longLabel, daysBetween } from './dates.js';
 
 import * as week from './week.js';
+import * as month from './month.js';
 import * as homework from './homework.js';
 import * as rules from './rules.js';
 import * as settings from './settings.js';
 
 const PAGES = {
   week:      { title: 'This Week',  render: week.render },
+  month:     { title: 'Month',      render: month.render },
   homework:  { title: 'Homework',   render: homework.render },
   recurring: { title: 'Recurring',  render: rules.render },
   settings:  { title: 'Settings',   render: settings.render },
@@ -65,21 +67,55 @@ function renderNavCounts() {
   el('todayLabel').textContent = longLabel(today);
 }
 
+/** The sidebar has three states — open, collapsed to an icon rail, and closed
+ *  outright — and the state is remembered.
+ *
+ *  Closed is reopened from the topbar, never from the sidebar itself: a control
+ *  that hides its own only means of coming back is a one-way door. On phones the
+ *  bottom nav takes over entirely and the whole thing is moot, which is why the
+ *  menu button is hidden below the breakpoint. */
+const SIDEBAR_KEY = 'openplan-sidebar';
+
+function applySidebar(state) {
+  const sidebar = el('sidebar');
+  const collapseBtn = el('sidebarCollapseBtn');
+
+  sidebar.classList.toggle('collapsed', state === 'collapsed');
+  sidebar.classList.toggle('closed', state === 'closed');
+  document.body.classList.toggle('sidebar-closed', state === 'closed');
+
+  collapseBtn.setAttribute('aria-expanded', String(state === 'open'));
+  collapseBtn.setAttribute('aria-label', state === 'collapsed' ? 'Expand sidebar' : 'Collapse sidebar to icons');
+
+  localStorage.setItem(SIDEBAR_KEY, state);
+}
+
+function sidebarState() {
+  const saved = localStorage.getItem(SIDEBAR_KEY);
+  return ['open', 'collapsed', 'closed'].includes(saved) ? saved : 'open';
+}
+
+function initSidebar() {
+  applySidebar(sidebarState());
+
+  el('sidebarCollapseBtn').addEventListener('click', () =>
+    applySidebar(sidebarState() === 'collapsed' ? 'open' : 'collapsed'));
+
+  el('sidebarCloseBtn').addEventListener('click', () => applySidebar('closed'));
+
+  el('sidebarOpenBtn').addEventListener('click', () => {
+    applySidebar('open');
+    // Focus follows the sidebar back in, so keyboard users are not left on a
+    // button that just disappeared.
+    el('sidebarCollapseBtn').focus();
+  });
+}
+
 function initShell() {
   document.querySelectorAll('[data-page]').forEach(btn =>
     btn.addEventListener('click', () => show(btn.dataset.page)));
 
-  const sidebar = el('sidebar');
-  const toggle = el('sidebarToggle');
-  if (localStorage.getItem('openplan-sidebar') === 'collapsed') {
-    sidebar.classList.add('collapsed');
-    toggle.setAttribute('aria-expanded', 'false');
-  }
-  toggle.addEventListener('click', () => {
-    const collapsed = sidebar.classList.toggle('collapsed');
-    toggle.setAttribute('aria-expanded', String(!collapsed));
-    localStorage.setItem('openplan-sidebar', collapsed ? 'collapsed' : 'open');
-  });
+  initSidebar();
 
   window.addEventListener('hashchange', () => {
     const page = location.hash.replace('#', '');
@@ -105,14 +141,19 @@ function initShortcuts() {
 
     switch (e.key) {
       case '1': show('week'); break;
-      case '2': show('homework'); break;
-      case '3': show('recurring'); break;
-      case '4': show('settings'); break;
-      case 't': if (current === 'week') week.goToday(); break;
+      case '2': show('month'); break;
+      case '3': show('homework'); break;
+      case '4': show('recurring'); break;
+      case '5': show('settings'); break;
+      case 't':
+        if (current === 'week') week.goToday();
+        else if (current === 'month') month.goThisMonth();
+        break;
       case 'n': {
         e.preventDefault();
         if (current === 'homework') { homework.openAssignmentEditor(); break; }
         if (current === 'recurring') { rules.openRuleEditor(); break; }
+        if (current === 'month') { month.openDaySheet(todayKey()); break; }
         // On the board, "new" means the quick-add box for today — or the first
         // day on screen when today is not in the week being viewed.
         const box = document.querySelector(`[data-add="${todayKey()}"]`)
@@ -120,8 +161,14 @@ function initShortcuts() {
         box?.focus();
         break;
       }
-      case 'ArrowLeft':  if (current === 'week') week.stepWeek(-1); break;
-      case 'ArrowRight': if (current === 'week') week.stepWeek(1); break;
+      case 'ArrowLeft':
+        if (current === 'week') week.stepWeek(-1);
+        else if (current === 'month') month.stepMonth(-1);
+        break;
+      case 'ArrowRight':
+        if (current === 'week') week.stepWeek(1);
+        else if (current === 'month') month.stepMonth(1);
+        break;
       case '?': el('shortcutsBtn').click(); break;
       default: break;
     }
@@ -132,9 +179,9 @@ function initShortcuts() {
       title: 'Keyboard shortcuts',
       body: `
         <div class="modal-body">
-          <div class="settings-row"><span class="settings-label">Jump to a page</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></span></div>
-          <div class="settings-row"><span class="settings-label">Previous / next week</span><span><kbd>←</kbd> <kbd>→</kbd></span></div>
-          <div class="settings-row"><span class="settings-label">Back to this week</span><span><kbd>T</kbd></span></div>
+          <div class="settings-row"><span class="settings-label">Jump to a page</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> <kbd>5</kbd></span></div>
+          <div class="settings-row"><span class="settings-label">Previous / next week or month</span><span><kbd>←</kbd> <kbd>→</kbd></span></div>
+          <div class="settings-row"><span class="settings-label">Back to today</span><span><kbd>T</kbd></span></div>
           <div class="settings-row"><span class="settings-label">New item on this page</span><span><kbd>N</kbd></span></div>
           <div class="settings-row"><span class="settings-label">Tick / open a focused task</span><span><kbd>Space</kbd> <kbd>Enter</kbd></span></div>
           <div class="settings-row settings-row--col">
@@ -154,6 +201,7 @@ function boot() {
   initShell();
   initTheme();
   week.initWeekPage();
+  month.initMonthPage();
   homework.initHomeworkPage();
   rules.initRecurringPage();
   settings.initSettingsPage();

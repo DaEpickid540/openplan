@@ -29,8 +29,11 @@
         <span class="logo-dot" aria-hidden="true"></span>
         <span class="sidebar-logo-name">OpenPlan</span>
       </div>
-      <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar" aria-expanded="true">
+      <button class="sidebar-toggle" id="sidebarCollapseBtn" aria-label="Collapse sidebar to icons" aria-expanded="true">
         <i class="bi bi-layout-sidebar" aria-hidden="true"></i>
+      </button>
+      <button class="sidebar-toggle" id="sidebarCloseBtn" aria-label="Close sidebar">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
       </button>
     </div>
 
@@ -39,6 +42,10 @@
         <span class="nav-icon" aria-hidden="true"><i class="bi bi-calendar3-week"></i></span>
         <span class="nav-label">This Week</span>
         <span class="nav-count" id="weekCount"></span>
+      </button>
+      <button class="nav-item" data-page="month">
+        <span class="nav-icon" aria-hidden="true"><i class="bi bi-calendar3"></i></span>
+        <span class="nav-label">Month</span>
       </button>
       <button class="nav-item" data-page="homework">
         <span class="nav-icon" aria-hidden="true"><i class="bi bi-journal-text"></i></span>
@@ -67,7 +74,12 @@
   <div class="main-area">
 
     <header class="topbar">
-      <h1 class="page-title" id="pageTitle">This Week</h1>
+      <div class="topbar-left">
+        <button class="topbar-menu-btn" id="sidebarOpenBtn" type="button" aria-label="Open sidebar">
+          <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+        <h1 class="page-title" id="pageTitle">This Week</h1>
+      </div>
       <div class="topbar-right">
         <span class="user-name muted-text small-text" id="todayLabel">—</span>
       </div>
@@ -125,6 +137,41 @@
             </div>
           </div>
         </div>
+      </section>
+
+      <!-- ═══════════════════════ MONTH PAGE ═════════════════════════════ -->
+      <section id="monthPage" class="page" aria-label="Month calendar">
+        <div class="month-toolbar">
+          <div class="week-stepper">
+            <button class="icon-btn" id="prevMonthBtn" type="button" aria-label="Previous month">
+              <i class="bi bi-chevron-left" aria-hidden="true"></i>
+            </button>
+            <span class="month-title" id="monthTitle">—</span>
+            <button class="icon-btn" id="nextMonthBtn" type="button" aria-label="Next month">
+              <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <button class="btn btn--sm" id="thisMonthBtn" type="button">
+            <i class="bi bi-dot" aria-hidden="true"></i> This month
+          </button>
+
+          <span class="spacer"></span>
+
+          <span class="month-summary" id="monthSummary"></span>
+
+          <button class="btn btn--sm btn--primary" id="monthAddBtn" type="button">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Add to today
+          </button>
+        </div>
+
+        <div class="month-dow" id="monthDow" aria-hidden="true"></div>
+        <div class="month-grid" id="monthGrid"></div>
+
+        <p class="empty-state" style="margin-top:12px">
+          Pick any day to see everything on it, tick things off, or add something new.
+          Flagged rows are homework due that day.
+        </p>
       </section>
 
       <!-- ═══════════════════════ HOMEWORK PAGE ══════════════════════════ -->
@@ -365,6 +412,9 @@
     <div class="bottom-nav-items">
       <button class="bottom-nav-btn active" data-page="week" type="button">
         <i class="bi bi-calendar3-week" aria-hidden="true"></i><span>Week</span>
+      </button>
+      <button class="bottom-nav-btn" data-page="month" type="button">
+        <i class="bi bi-calendar3" aria-hidden="true"></i><span>Month</span>
       </button>
       <button class="bottom-nav-btn" data-page="homework" type="button">
         <i class="bi bi-journal-text" aria-hidden="true"></i><span>Homework</span>

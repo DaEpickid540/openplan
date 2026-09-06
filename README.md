@@ -36,6 +36,13 @@ from earlier days is flagged in a banner with one button to pull it into today �
 it is never moved for you, because a task that quietly changes date is a task you
 have lost track of.
 
+**Month** — the whole month at a glance, which is the one thing a seven-day board
+structurally cannot show you: where the due dates land. Cells list what is on each
+day with homework deadlines flagged, and picking a day opens a sheet with its full
+list — tick things off, add something, or jump straight to that week on the board.
+Below 780px the cells swap their text rows for a dot strip, since seven columns is
+the one thing a calendar cannot give up.
+
 **Homework** — assignments with a class, a due date and a rough estimate. *Plan
 sessions* splits the estimate into chunks (30 minutes by default, set in
 Settings) and spreads them evenly across the days between today and the due date.
@@ -54,9 +61,17 @@ lives only in this browser.
 
 ## Keyboard
 
-`1`–`4` switch pages · `←` `→` step a week · `T` back to this week · `N` new item
-on the current page · `Space` / `Enter` tick or open a focused task · `?` shows
-the full list.
+`1`–`5` switch pages · `←` `→` step a week or month · `T` back to today · `N` new
+item on the current page · `Space` / `Enter` tick or open a focused task · `?`
+shows the full list.
+
+## Sidebar
+
+Three states, remembered between visits: open, collapsed to an icon rail (the
+sidebar-icon button), and closed outright (the ✕). Closed is reopened from the
+menu button that appears in the topbar — never from the sidebar itself, since a
+control that hides its own way back is a one-way door. Below 860px the bottom nav
+takes over and none of it applies.
 
 ## Where things live
 
@@ -69,6 +84,7 @@ public/
   js/dates.js         'YYYY-MM-DD' date helpers (local time, never UTC)
   js/recurring.js     rules → the occurrences a day shows
   js/week.js          the board
+  js/month.js         the month calendar and its day sheet
   js/homework.js      assignments and the session planner
   js/rules.js         the Recurring page and its editor
   js/settings.js      preferences, export/import
