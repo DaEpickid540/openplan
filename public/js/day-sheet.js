@@ -7,8 +7,7 @@
 
 import * as store from './store.js';
 import { occurrencesOn } from './recurring.js';
-import { parseQuickAdd } from './quickadd.js';
-import { openTaskEditor } from './task-editor.js';
+import { openTaskEditor, openNewTask } from './task-editor.js';
 import { esc, showModal, closeModal } from './ui.js';
 import { parseKey, longLabel, formatMinutes, relativeLabel, DAY_NAMES } from './dates.js';
 
@@ -23,9 +22,10 @@ export function itemsOn(dateKey) {
   return { due, tasks };
 }
 
-/** The day, full screen: its complete list, a quick-add, and a way through to
- *  the week board. It repaints in place after each change rather than closing —
- *  ticking three things off a Saturday should not cost three round trips. */
+/** The day, full screen: its complete list, a way to add to it, and a way
+ *  through to the week board. It repaints in place after each change rather
+ *  than closing — ticking three things off a Saturday should not cost three
+ *  round trips. */
 export function openDaySheet(dateKey) {
   const box = showModal({
     title: longLabel(dateKey),
@@ -34,11 +34,9 @@ export function openDaySheet(dateKey) {
     body: `
       <div class="modal-body">
         <div class="sheet-list" id="sheetList"></div>
-        <div class="field">
-          <label class="field-label" for="sheetAdd">Add to this day</label>
-          <input id="sheetAdd" class="text-input" type="text" autocomplete="off"
-                 placeholder="Something to do — #Class ~30m ! work here too" />
-        </div>
+        <button class="btn btn--full" type="button" id="sheetAdd">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i> Add a task to this day
+        </button>
       </div>
       <div class="modal-actions">
         <button class="btn btn--ghost btn--sm" type="button" data-act="week">
@@ -74,7 +72,7 @@ export function openDaySheet(dateKey) {
           </button>
         </div>`),
       (!due.length && !tasks.length)
-        ? '<p class="empty-state">Nothing on this day yet. Add something below.</p>' : '',
+        ? '<p class="empty-state">Nothing on this day yet.</p>' : '',
     ].join('');
 
     list.querySelectorAll('[data-sheet-toggle]').forEach(b =>
@@ -89,15 +87,10 @@ export function openDaySheet(dateKey) {
       }));
   };
 
-  const add = box.querySelector('#sheetAdd');
-  add.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
-    const parsed = parseQuickAdd(add.value);
-    if (!parsed.title) return;
-    store.addTask({ ...parsed, date: dateKey });
-    add.value = '';
-    paint();
-  });
+  // The form is a modal too, so it replaces this sheet; reopening on close puts
+  // the user back on the day they were filling in.
+  box.querySelector('#sheetAdd').addEventListener('click', () =>
+    openNewTask(dateKey, () => openDaySheet(dateKey)));
 
   box.querySelector('[data-act=done]').addEventListener('click', () => closeModal());
   box.querySelector('[data-act=week]').addEventListener('click', () => {
@@ -106,7 +99,6 @@ export function openDaySheet(dateKey) {
   });
 
   paint();
-  add.focus();
 }
 
 function sheetMeta(t) {

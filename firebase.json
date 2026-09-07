@@ -6,22 +6,19 @@
     "cleanUrls": true,
     "headers": [
       {
-        "//": "The service worker must never be served from cache, or a browser can keep an old one that pins the whole app to a previous build.",
+        "//": "Default everything to revalidate. This is a catch-all rather than a list of paths because the shell is the thing that must never go stale, and with cleanUrls the shell is served at `/` — which neither `/index.html` nor `/` matches as a Firebase glob. An earlier version listed those two paths, matched neither, and left the entry point on the default one-hour HTML cache. That is not a slow update but a broken app: fresh JS wiring itself to elements a stale shell does not contain.",
+        "source": "**",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      },
+      {
+        "//": "Later rules win, so the genuinely static assets get a real lifetime back. None of these are named by the shell in a way that changes between builds.",
+        "source": "**/*.@(svg|png|jpg|jpeg|ico|webp|woff|woff2)",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
+      },
+      {
+        "//": "The service worker is the one file where a cached copy can pin every OTHER file to an old build, so it gets the strongest form.",
         "source": "/sw.js",
         "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
-      },
-      {
-        "//": "Same for the shell: it names every other file, so a stale copy is a stale app. The assets it points at are revalidated rather than trusted, since this build has no content hashes in its filenames.",
-        "source": "/index.html",
-        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
-      },
-      {
-        "source": "**/*.@(js|css)",
-        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
-      },
-      {
-        "source": "**/*.@(svg|png|ico|webp|woff2)",
-        "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
       }
     ]
   }

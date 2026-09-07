@@ -1,16 +1,14 @@
-// week.js — the home screen: seven day columns you can type into and drag
-// between.
+// week.js — the home screen: seven day columns you fill and drag between.
 //
 // The board re-renders wholesale on every store change. That is deliberate: a
 // week holds tens of rows, not thousands, and one render path means the drag,
-// the tick and the edit modal can never disagree about what a day contains.
-// The two things a blanket re-render would otherwise cost — the caret in a
-// quick-add box and the text already typed there — are preserved explicitly.
+// the tick and the editor can never disagree about what a day contains. It is
+// also why nothing on the board holds unsaved text — adding a task opens the
+// same form editing one does, so a re-render has no half-typed state to lose.
 
 import * as store from './store.js';
 import { occurrencesOn } from './recurring.js';
-import { parseQuickAdd } from './quickadd.js';
-import { openTaskEditor } from './task-editor.js';
+import { openTaskEditor, openNewTask } from './task-editor.js';
 import { openDaySheet } from './day-sheet.js';
 import { enableSwipe } from './swipe.js';
 import { esc, el, toast, playAnim } from './ui.js';
@@ -22,7 +20,6 @@ import {
 
 let viewKey = todayKey();     // any day inside the week being shown
 let dragId = null;            // task id currently being dragged
-let pendingFocus = null;      // { day, value } — quick-add box to restore
 let pendingSlide = null;      // 'next' | 'prev' — set by navigation, not by edits
 
 /** Moves the board and remembers which way it travelled, so render() can slide
@@ -65,7 +62,6 @@ export function render() {
   }
 
   wireBoard();
-  restoreFocus();
 }
 
 function renderToolbar(days, today) {
@@ -155,9 +151,10 @@ function dayColumn(dateKey, today, settings) {
         ${items.length ? items.map(taskRow).join('') : '<div class="day-empty">—</div>'}
       </div>
       <div class="day-add">
-        <input class="day-add-input" type="text" data-add="${dateKey}"
-               placeholder="+ Add task" aria-label="Add a task on ${esc(shortDayLabel(dateKey))}"
-               autocomplete="off" />
+        <button class="day-add-btn" type="button" data-add="${dateKey}"
+                aria-label="Add a task on ${esc(shortDayLabel(dateKey))}">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i> Add task
+        </button>
       </div>
     </section>`;
 }
@@ -256,33 +253,8 @@ function wireBoard() {
     });
   });
 
-  root.querySelectorAll('[data-add]').forEach(input => {
-    input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
-      const raw = input.value;
-      if (!raw.trim()) return;
-      const parsed = parseQuickAdd(raw);
-      if (!parsed.title) return;
-      // Emptied BEFORE the write, not after: addTask notifies synchronously, so
-      // the re-render that replaces this input reads pendingFocus on the way
-      // through — and would put the text straight back if it still held it.
-      pendingFocus = { day: input.dataset.add, value: '' };
-      store.addTask({ ...parsed, date: input.dataset.add });
-    });
-    input.addEventListener('focus', () => {
-      pendingFocus = { day: input.dataset.add, value: input.value };
-    });
-    input.addEventListener('input', () => {
-      pendingFocus = { day: input.dataset.add, value: input.value };
-    });
-    input.addEventListener('blur', () => {
-      // Only forget the box if focus left it for good; a re-render refocuses
-      // it synchronously and would otherwise clear what was half-typed.
-      setTimeout(() => {
-        if (document.activeElement?.dataset?.add !== input.dataset.add) pendingFocus = null;
-      }, 0);
-    });
-  });
+  root.querySelectorAll('[data-add]').forEach(btn =>
+    btn.addEventListener('click', () => openNewTask(btn.dataset.add, render)));
 
   [...root.querySelectorAll('[data-drop]'), el('trayInner')].forEach(zone => {
     if (!zone) return;
@@ -343,15 +315,6 @@ function drop(id, dateKey, beforeId) {
   store.moveTask(id, dateKey, beforeId);
 }
 
-function restoreFocus() {
-  if (!pendingFocus) return;
-  const input = document.querySelector(`[data-add="${pendingFocus.day}"]`);
-  if (!input) { pendingFocus = null; return; }
-  input.value = pendingFocus.value;
-  input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
-}
-
 // ── Page setup ───────────────────────────────────────────────────────────────
 
 export function initWeekPage() {
@@ -371,13 +334,7 @@ export function initWeekPage() {
     goToWeek(e.detail);
   });
 
-  el('trayAddInput').addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
-    const parsed = parseQuickAdd(e.target.value);
-    if (!parsed.title) return;
-    store.addTask({ ...parsed, date: null });
-    e.target.value = '';
-  });
+  el('trayAddBtn').addEventListener('click', () => openNewTask(null, render));
 
   el('clearDoneBtn').addEventListener('click', () => {
     const n = store.clearCompleted();

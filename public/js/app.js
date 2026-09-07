@@ -16,6 +16,7 @@ import { todayKey, longLabel, daysBetween } from './dates.js';
 import * as week from './week.js';
 import * as month from './month.js';
 import { openDaySheet } from './day-sheet.js';
+import { openNewTask } from './task-editor.js';
 import * as homework from './homework.js';
 import * as rules from './rules.js';
 import * as settings from './settings.js';
@@ -200,11 +201,11 @@ function initShortcuts() {
         if (current === 'homework') { homework.openAssignmentEditor(); break; }
         if (current === 'recurring') { rules.openRuleEditor(); break; }
         if (current === 'month') { openDaySheet(todayKey()); break; }
-        // On the board, "new" means the quick-add box for today — or the first
-        // day on screen when today is not in the week being viewed.
-        const box = document.querySelector(`[data-add="${todayKey()}"]`)
+        // On the board, "new" means a task on today — or on the first day shown
+        // when today is not in the week being viewed.
+        const day = document.querySelector(`[data-add="${todayKey()}"]`)
                  || document.querySelector('[data-add]');
-        box?.focus();
+        openNewTask(day?.dataset.add || todayKey(), () => week.render());
         break;
       }
       case 'ArrowLeft':
@@ -230,13 +231,8 @@ function initShortcuts() {
           <div class="settings-row"><span class="settings-label">Back to today</span><span><kbd>T</kbd></span></div>
           <div class="settings-row"><span class="settings-label">New item on this page</span><span><kbd>N</kbd></span></div>
           <div class="settings-row"><span class="settings-label">Tick / open a focused task</span><span><kbd>Space</kbd> <kbd>Enter</kbd></span></div>
-          <div class="settings-row settings-row--col">
-            <span class="settings-label">Quick-add shorthand</span>
-            <span class="settings-hint">
-              <kbd>#Chem</kbd> sets the class · <kbd>~45m</kbd> or <kbd>~1h</kbd> sets the time ·
-              <kbd>!</kbd> high priority · <kbd>?</kbd> low priority
-            </span>
-          </div>
+          <div class="settings-row"><span class="settings-label">Save the open form</span><span><kbd>Enter</kbd> in the title</span></div>
+          <div class="settings-row"><span class="settings-label">Close a form or sheet</span><span><kbd>Esc</kbd></span></div>
         </div>`,
     }));
   });

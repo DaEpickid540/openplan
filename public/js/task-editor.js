@@ -1,29 +1,57 @@
-// task-editor.js — the modal behind clicking a task on the board.
+// task-editor.js — the one form for a task, whether it is being created or
+// changed.
 //
-// It edits stored tasks and recurring occurrences through the same form. An
-// occurrence has no row of its own to edit, so saving one detaches it into a
-// real task for that day (see recurring.detachOccurrence) and the rule keeps
-// producing every other day untouched.
+// Creating and editing share a single form on purpose. They used to differ: new
+// tasks came from a one-line box on the board and existing ones from this
+// modal, which meant the fields a task could have depended on how it happened
+// to be born, and half of them were only reachable by adding a task and then
+// immediately opening it.
+//
+// It also edits recurring occurrences. An occurrence has no row of its own, so
+// saving one detaches it into a real task for that day (see
+// recurring.detachOccurrence) and the rule keeps producing every other day
+// untouched.
 
 import * as store from './store.js';
 import { detachOccurrence } from './recurring.js';
 import { esc, showModal, closeModal, toast, confirmDialog } from './ui.js';
-import { todayKey, addDays, longLabel } from './dates.js';
+import { todayKey, addDays, longLabel, DAY_NAMES, parseKey } from './dates.js';
 
+/** Opens the form for an existing task or recurring occurrence. */
 export function openTaskEditor(task, onDone = () => {}) {
+  return openForm({ task, isNew: false, onDone });
+}
+
+/** Opens the form for a new task, already dated to the day it was started from.
+ *  `date` may be null, which is how something lands in the unscheduled tray. */
+export function openNewTask(date = null, onDone = () => {}) {
+  return openForm({
+    task: { title: '', date, priority: 'normal', course: '', minutes: 0, notes: '' },
+    isNew: true,
+    onDone,
+  });
+}
+
+function dayLabel(date) {
+  if (!date) return 'Unscheduled';
+  return `${DAY_NAMES[parseKey(date).getDay()]}, ${longLabel(date)}`;
+}
+
+function openForm({ task, isNew, onDone }) {
   const courseList = store.courses();
-  const isVirtual = !!task.virtual;
+  const isVirtual = !isNew && !!task.virtual;
 
   const box = showModal({
-    title: isVirtual ? 'Edit this occurrence' : 'Edit task',
+    title: isNew ? 'New task' : (isVirtual ? 'Edit this occurrence' : 'Edit task'),
     sub: isVirtual
       ? 'Changes apply to this day only. The repeat rule itself is unchanged.'
-      : (task.date ? longLabel(task.date) : 'Unscheduled'),
+      : dayLabel(task.date),
     body: `
       <div class="modal-body">
         <div class="field">
           <label class="field-label" for="teTitle">Task</label>
-          <input id="teTitle" class="text-input" value="${esc(task.title)}" autocomplete="off" />
+          <input id="teTitle" class="text-input" value="${esc(task.title)}" autocomplete="off"
+                 placeholder="${isNew ? 'What needs doing?' : ''}" />
         </div>
 
         <div class="field-grid">
@@ -59,21 +87,22 @@ export function openTaskEditor(task, onDone = () => {}) {
         </div>
 
         <div class="row-wrap">
-          <span class="field-label">Move to</span>
+          <span class="field-label">${isNew ? 'Put it on' : 'Move to'}</span>
           <button class="btn btn--xs" type="button" data-shift="today">Today</button>
           <button class="btn btn--xs" type="button" data-shift="tomorrow">Tomorrow</button>
           <button class="btn btn--xs" type="button" data-shift="+7">Next week</button>
-          <button class="btn btn--xs" type="button" data-shift="none">Unschedule</button>
+          <button class="btn btn--xs" type="button" data-shift="none">No day</button>
         </div>
       </div>
 
       <div class="modal-actions">
+        ${isNew ? '' : `
         <button class="btn btn--danger btn--sm" type="button" data-act="delete">
           <i class="bi bi-trash3" aria-hidden="true"></i> ${isVirtual ? 'Skip this day' : 'Delete'}
-        </button>
+        </button>`}
         <span class="spacer"></span>
         <button class="btn btn--ghost" type="button" data-act="cancel">Cancel</button>
-        <button class="btn btn--primary" type="button" data-act="save">Save</button>
+        <button class="btn btn--primary" type="button" data-act="save">${isNew ? 'Add task' : 'Save'}</button>
       </div>`,
   });
 
@@ -92,7 +121,7 @@ export function openTaskEditor(task, onDone = () => {}) {
   });
 
   const collect = () => ({
-    title: $('#teTitle').value.trim() || 'Untitled',
+    title: $('#teTitle').value.trim(),
     date: $('#teDate').value || null,
     priority: $('#tePriority').value,
     course: $('#teCourse').value.trim(),
@@ -101,12 +130,19 @@ export function openTaskEditor(task, onDone = () => {}) {
   });
 
   const save = () => {
-    const patch = collect();
-    if (isVirtual) {
-      detachOccurrence(task.ruleId, task.date, patch);
+    const fields = collect();
+    // An untitled new task is almost always a stray Enter, so it is a no-op
+    // rather than an "Untitled" row someone then has to find and delete.
+    if (!fields.title) { $('#teTitle').focus(); return; }
+
+    if (isNew) {
+      store.addTask(fields);
+      toast('Task added', 'success');
+    } else if (isVirtual) {
+      detachOccurrence(task.ruleId, task.date, fields);
       toast('Saved for this day only', 'success');
     } else {
-      store.updateTask(task.id, patch);
+      store.updateTask(task.id, fields);
       toast('Task updated', 'success');
     }
     closeModal();
@@ -120,7 +156,7 @@ export function openTaskEditor(task, onDone = () => {}) {
     if (e.key === 'Enter') { e.preventDefault(); save(); }
   });
 
-  $('[data-act=delete]').addEventListener('click', async () => {
+  $('[data-act=delete]')?.addEventListener('click', async () => {
     if (isVirtual) {
       store.setRuleState(task.ruleId, task.date, 'skip');
       closeModal();

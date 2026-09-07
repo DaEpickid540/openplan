@@ -1,11 +1,11 @@
 # OpenPlan
 
-A week-at-a-glance planner. The home screen is the seven days of the week: type
-into a day to add a task, drag tasks between days, set up things that repeat, and
-break homework into work sessions that land on the days you actually have left.
+A week-at-a-glance planner. The home screen is the seven days of the week: add a
+task to any day, drag tasks between days, set up things that repeat, and break
+homework into work sessions that land on the days you actually have left.
 
-It is a static site — no build step, no server, no account. Everything is stored
-in your browser.
+It is a static site — no build step, no bundler. Sign in with Google and the
+planner syncs to your account; a second account can be invited to share it.
 
 Live at **<https://openplan.web.app>**.
 
@@ -33,16 +33,14 @@ pin the app to an old build; images and fonts get a week.
 
 ## What is in it
 
-**This Week** — seven day columns. The quick-add box at the foot of each day
-understands a little shorthand, so a task with a class, an estimate and a
-priority is still one line of typing:
+**This Week** — seven day columns. **Add task** at the foot of a day opens the
+task form, already dated to that day; priority shows as a coloured rail down the
+left of the row.
 
-| You type | You get |
-| --- | --- |
-| `#Chem` | tags the task with a class or project |
-| `~45m`, `~1h`, `~1.5h` | how long it needs |
-| `!` | high priority (a red rail down the left of the row) |
-| `?` | low priority |
+Adding and editing use the same form on purpose. They used to differ — new tasks
+came from a one-line box on the board, existing ones from a modal — which meant
+the fields a task could have depended on how it happened to be born, and half of
+them were only reachable by adding a task and then immediately reopening it.
 
 Tasks drag between days and into the **Unscheduled** tray at the bottom, which is
 where things go when you know you have to do them but not when. Unfinished work
@@ -56,7 +54,7 @@ day with homework deadlines flagged. Below 780px they swap their text rows for a
 dot strip, since seven columns is the one thing a calendar cannot give up.
 
 **The day sheet** — picking any day opens it full screen: the complete list for
-that day, a quick-add, and a jump through to that week on the board. It repaints
+that day, a way to add to it, and a jump through to that week on the board. It repaints
 in place as you tick things off rather than closing after each one. Reachable from
 a month cell and from any day heading on the week board.
 
@@ -109,8 +107,8 @@ lives only in this browser.
 ## Keyboard
 
 `1`–`5` switch pages · `←` `→` step a week or month · `T` back to today · `N` new
-item on the current page · `Space` / `Enter` tick or open a focused task · `?`
-shows the full list.
+item on the current page · `Space` / `Enter` tick or open a focused task ·
+`Enter` in a form's title saves it · `Esc` closes a form · `?` shows the list.
 
 ## Sidebar
 
@@ -124,13 +122,14 @@ takes over and none of it applies.
 
 ```
 public/
-  index.html          app shell — sidebar, topbar, the four pages
+  index.html          app shell — sidebar, topbar, the five pages
   css/app.css         design system: tokens, shell, buttons, modals, toasts
   css/planner.css     the week board, task rows, homework and rule cards
   js/store.js         all data + persistence; the only file that writes storage
   js/dates.js         'YYYY-MM-DD' date helpers (local time, never UTC)
   js/recurring.js     rules → the occurrences a day shows
   js/week.js          the board
+  js/task-editor.js   the one task form, for creating and editing alike
   js/month.js         the month calendar
   js/day-sheet.js     the fullscreen day view, opened from month and week
   js/swipe.js         touch swipe-to-step, shared by both grids
