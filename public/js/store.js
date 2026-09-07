@@ -13,13 +13,39 @@ import { todayKey } from './dates.js';
 const LEGACY_KEY = 'openplan-data';
 const VERSION = 1;
 
+// Bumped when a default changes in a way existing documents should follow.
+// v2: the week starts on Sunday rather than Monday.
+const SETTINGS_VERSION = 2;
+
 let KEY = LEGACY_KEY;
 
+/** Brings a STORED settings object up to the current defaults.
+ *
+ *  Only documents that never deviated from an old default are moved: the
+ *  version stamp goes on afterwards, so a value the user has since chosen
+ *  deliberately is never overwritten a second time. Runs on load AND on a
+ *  document arriving from Firestore, since either can be the stale copy.
+ *
+ *  Must be given the raw stored object, never one already merged over
+ *  DEFAULT_SETTINGS — the defaults carry the current version stamp, and
+ *  merging first hides the very absence this function looks for. */
+function migrateSettings(settings) {
+  const next = { ...settings };
+  if ((Number(next.settingsVersion) || 1) < 2) {
+    // 1 was the old default, not a choice anyone had made; 0 (Sunday) is the
+    // new one. Anything else was deliberate and is left alone.
+    if (next.weekStart === 1 || next.weekStart === undefined) next.weekStart = 0;
+    next.settingsVersion = 2;
+  }
+  return next;
+}
+
 export const DEFAULT_SETTINGS = {
-  weekStart: 1,          // 0 = Sunday, 1 = Monday
+  weekStart: 0,          // 0 = Sunday, 1 = Monday
   carryOver: true,       // surface unfinished past tasks in the overdue banner
   defaultSessionMin: 30, // one homework work-session, in minutes
   showDoneLast: true,    // sink finished tasks to the bottom of their day
+  settingsVersion: SETTINGS_VERSION,
 };
 
 let state = null;
@@ -55,7 +81,7 @@ function load() {
   if (!raw || typeof raw !== 'object') return base;
   return {
     version: VERSION,
-    settings: { ...base.settings, ...(raw.settings || {}) },
+    settings: { ...base.settings, ...migrateSettings(raw.settings || {}) },
     tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
     assignments: Array.isArray(raw.assignments) ? raw.assignments : [],
     rules: Array.isArray(raw.rules) ? raw.rules : [],
@@ -155,7 +181,7 @@ export function replaceAll(doc) {
   const base = blank();
   state = {
     version: VERSION,
-    settings: { ...base.settings, ...(doc.settings || {}) },
+    settings: { ...base.settings, ...migrateSettings(doc.settings || {}) },
     tasks: Array.isArray(doc.tasks) ? doc.tasks : [],
     assignments: Array.isArray(doc.assignments) ? doc.assignments : [],
     rules: Array.isArray(doc.rules) ? doc.rules : [],

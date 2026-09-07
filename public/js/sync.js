@@ -78,6 +78,10 @@ export function startSync(userId) {
     // server) and repainting on them just makes the board flicker.
     if (JSON.stringify(remote) !== JSON.stringify(store.snapshot())) {
       store.replaceAll(remote);
+      // A document the store had to migrate on the way in now differs from what
+      // the cloud holds. Normalise it there, or every future snapshot repaints
+      // for the same reason and the next device inherits the stale copy.
+      if (JSON.stringify(store.snapshot()) !== JSON.stringify(remote)) push(true);
     }
     setStatus(snap.metadata.fromCache ? 'offline' : 'synced');
   }, (err) => {

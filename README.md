@@ -101,7 +101,8 @@ updates every future day at once. On the board, ticking one off marks only that
 day, and dragging one to another day detaches just that occurrence and leaves the
 rule alone.
 
-**Settings** — week start day, session length, and the appearance controls
+**Settings** — week start day (Sunday by default; Monday and Saturday also
+available), session length, and the appearance controls
 (brightness, accent, presets, button size). Also export/import, since the data
 lives only in this browser.
 
@@ -229,3 +230,15 @@ match /openplan/{uid} {
 The collection is `openplan` rather than `users` for the same reason: `users` is
 exactly the path another app in a shared project has probably already claimed.
 Until that rule exists, sync fails with `permission-denied` and the app says so.
+
+### Settings migrations
+
+`settingsVersion` in the stored document marks which set of defaults a planner
+was written against. When a default changes, `migrateSettings` moves only the
+documents that never deviated from the old one and then stamps the new version,
+so a value since chosen deliberately is never overwritten twice. It must be
+handed the *raw* stored settings, never a copy already merged over
+`DEFAULT_SETTINGS` — the defaults carry the current stamp, and merging first
+hides the very absence the migration looks for.
+
+v2 is the change from a Monday week to a Sunday one.

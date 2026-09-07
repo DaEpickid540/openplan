@@ -60,7 +60,7 @@ export function daysBetween(a, b) {
 export function dow(key) { return parseKey(key).getDay(); }
 
 /** The key that starts the week containing `key`, given a week-start weekday. */
-export function startOfWeek(key, weekStart = 1) {
+export function startOfWeek(key, weekStart = 0) {
   const d = parseKey(key);
   const shift = (d.getDay() - weekStart + 7) % 7;
   d.setDate(d.getDate() - shift);
@@ -68,7 +68,7 @@ export function startOfWeek(key, weekStart = 1) {
 }
 
 /** The seven day keys of the week containing `key`. */
-export function weekDays(key, weekStart = 1) {
+export function weekDays(key, weekStart = 0) {
   const first = startOfWeek(key, weekStart);
   return Array.from({ length: 7 }, (_, i) => addDays(first, i));
 }
@@ -90,7 +90,7 @@ export function sameMonth(a, b) { return a.slice(0, 7) === b.slice(0, 7); }
  *  the week-start weekday and the last row ends on its eve. The leading and
  *  trailing days belong to the neighbouring months and are rendered dimmed —
  *  a calendar with ragged ends is harder to read than one with a few greys. */
-export function monthGridDays(key, weekStart = 1) {
+export function monthGridDays(key, weekStart = 0) {
   const first = startOfMonth(key);
   const gridStart = startOfWeek(first, weekStart);
   const total = daysBetween(gridStart, first) + daysInMonth(key);
@@ -141,7 +141,7 @@ export function monthTitle(key) {
 }
 
 /** Weekday labels in the order the grid shows them. */
-export function weekdayHeadings(weekStart = 1, labels = DAY_SHORT) {
+export function weekdayHeadings(weekStart = 0, labels = DAY_SHORT) {
   return Array.from({ length: 7 }, (_, i) => labels[(weekStart + i) % 7]);
 }
 
