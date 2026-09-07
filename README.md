@@ -133,8 +133,9 @@ public/
   js/month.js         the month calendar
   js/day-sheet.js     the fullscreen day view, opened from month and week
   js/swipe.js         touch swipe-to-step, shared by both grids
-  js/firebase.js      SDK init, Google provider, persistence
+  js/firebase.js      SDK init, Google provider, persistence, Firestore cache
   js/auth.js          the sign-in gate and the signed-in chrome
+  js/sync.js          the Firestore mirror and the merge policy
   js/homework.js      assignments and the session planner
   js/rules.js         the Recurring page and its editor
   js/settings.js      preferences, export/import
@@ -186,15 +187,45 @@ The Firebase web config in `js/firebase.js` is not a secret; it identifies the
 project and is visible in any client build. What guards data is the authorized
 domain list and the security rules.
 
-## Data
+## Data and sync
 
-Everything is one JSON document in `localStorage`, under `openplan-data:<uid>` —
-scoped per signed-in user, so two Google accounts on one browser get their own
-planner rather than silently adopting and then overwriting each other's week. A
-planner written before sign-in existed is adopted once, by the first user to sign
-in, and the unscoped key is then removed.
+The planner is one JSON document. It lives in `localStorage` under
+`openplan-data:<uid>` and is mirrored to Firestore at `openplan/<uid>`, so it
+follows the account across devices.
 
-It is still **local to the browser**: signing in on another device gives you an
-empty planner. Use **Settings → Export** to move it. Syncing the document to
-Firestore per user is the obvious next step and the only file that would need to
-change is `store.js`, which is the sole writer of storage.
+**Local storage is a cache, not a second source of truth.** Once a device has
+synced with an account, every edit goes through Firestore, whose own IndexedDB
+cache queues writes while offline. That leaves exactly one moment where two
+genuinely independent copies can exist: the first time a device signs into an
+account while already holding a planner of its own.
+
+Only that moment merges, and it merges by union of ids with the cloud winning
+collisions. Union is safe *there* precisely because those local items have never
+been in the cloud, so none of them can be something you deleted on another
+device. Merging on every sync would resurrect deletions — the classic failure of
+union-merge without tombstones — so afterwards the remote document simply wins.
+Per-item tombstones would buy correctness this app does not need, at the cost of
+a schema every other module would have to understand.
+
+A sync dot sits next to your avatar: green saved, amber saving, grey offline with
+writes queued, red a problem (Settings spells it out). **Settings → Export** still
+produces a file, which is the only way to get the planner out of the account.
+
+### Firestore rules — not deployed from this repo
+
+`personal-suite-ca587` is a shared project: authgate, grind-app, hoco, proxvocx
+and others use the same Firestore database under the same single ruleset.
+Deploying `firestore.rules` from here would replace that ruleset and lock every
+one of those apps out of their own data, so the file is deliberately **not**
+referenced from `firebase.json` and `firebase deploy` cannot pick it up. Copy its
+match block into the project's existing ruleset instead:
+
+```
+match /openplan/{uid} {
+  allow read, write: if request.auth != null && request.auth.uid == uid;
+}
+```
+
+The collection is `openplan` rather than `users` for the same reason: `users` is
+exactly the path another app in a shared project has probably already claimed.
+Until that rule exists, sync fails with `permission-denied` and the app says so.

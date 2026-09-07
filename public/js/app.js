@@ -7,6 +7,7 @@
 
 import * as store from './store.js';
 import { initAuth } from './auth.js';
+import { startSync, stopSync } from './sync.js';
 import { initTheme } from './theme.js';
 import { el, toast, isModalOpen, closeModal } from './ui.js';
 import { todayKey, longLabel, daysBetween } from './dates.js';
@@ -135,7 +136,36 @@ function initShell() {
  *  unscoped document, which is empty for anyone who has only ever signed in. */
 function onUser(user) {
   store.useUser(user?.uid || null);
+  // Order matters: the store must be pointing at this account before the
+  // listener can hand it a document, or the first snapshot lands in the
+  // previous user's state.
+  if (user) startSync(user.uid); else stopSync();
   renderCurrent();
+}
+
+/** Sync state, shown as a dot in the topbar and a sentence in Settings. */
+function initSyncStatus() {
+  const dot = el('syncDot');
+  const text = el('syncStatusText');
+
+  const LABELS = {
+    idle:    { cls: '', title: 'Not signed in', text: '—' },
+    syncing: { cls: 'sync-dot--busy', title: 'Saving…', text: 'Saving…' },
+    synced:  { cls: 'sync-dot--ok', title: 'Everything is saved', text: 'Everything is saved to your account.' },
+    offline: { cls: 'sync-dot--offline', title: 'Offline — changes are queued', text: 'Offline. Changes are queued and will sync when you reconnect.' },
+    error:   { cls: 'sync-dot--error', title: 'Sync problem', text: 'Sync problem.' },
+  };
+
+  window.addEventListener('openplan:sync', (e) => {
+    const { status, detail } = e.detail;
+    const label = LABELS[status] || LABELS.idle;
+    if (dot) {
+      dot.className = `sync-dot ${label.cls}`;
+      dot.title = label.title;
+      dot.setAttribute('aria-label', label.title);
+    }
+    if (text) text.textContent = status === 'error' && detail ? detail : label.text;
+  });
 }
 
 /** Shortcuts. Every one of them is skipped while a field has focus, so typing
@@ -214,6 +244,7 @@ function boot() {
   store.init();
   initShell();
   initTheme();
+  initSyncStatus();
   initAuth(onUser);
   week.initWeekPage();
   month.initMonthPage();

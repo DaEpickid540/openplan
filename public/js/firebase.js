@@ -17,6 +17,11 @@ import {
   signOut as fbSignOut,
   onAuthStateChanged,
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import {
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 const config = {
   apiKey: 'AIzaSyAtRLYEN30W1eL4EwiRGN4x_oOzI-HlJZQ',
@@ -29,6 +34,18 @@ const config = {
 
 export const app = initializeApp(config);
 export const auth = getAuth(app);
+
+/** Firestore with its own IndexedDB cache, which is what makes the planner work
+ *  on a train: reads are served locally and writes queue until the network
+ *  returns, so nothing above this layer has to know it went offline.
+ *
+ *  Multi-tab is not optional here — the app is a browser tab people leave open.
+ *  With the single-tab manager, a second tab fails to acquire the persistence
+ *  lease and silently falls back to memory, so the older tab keeps serving
+ *  stale data with no indication anything is wrong. */
+export const db = initializeFirestore(app, {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+});
 
 const provider = new GoogleAuthProvider();
 // Always ask which account, rather than silently reusing whichever Google

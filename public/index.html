@@ -123,6 +123,7 @@
       <div class="topbar-right">
         <span class="user-name muted-text small-text" id="todayLabel">—</span>
         <span class="topbar-user">
+          <span class="sync-dot" id="syncDot" role="status" aria-label="Not signed in"></span>
           <span class="user-name small-text" id="userName">—</span>
           <span class="user-avatar" id="userAvatar" aria-hidden="true">?</span>
         </span>
@@ -273,7 +274,7 @@
             <div class="settings-section-header">
               <div>
                 <div class="settings-section-title">Account</div>
-                <div class="settings-section-sub">Signed in with Google.</div>
+                <div class="settings-section-sub">Signed in with Google. Your planner syncs to this account.</div>
               </div>
             </div>
             <div class="settings-body">
@@ -285,6 +286,12 @@
                 <button class="btn btn--sm btn--ghost" id="signOutBtn" type="button">
                   <i class="bi bi-box-arrow-right" aria-hidden="true"></i> Sign out
                 </button>
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Sync</div>
+                  <div class="settings-hint" id="syncStatusText">—</div>
+                </div>
               </div>
             </div>
           </div>

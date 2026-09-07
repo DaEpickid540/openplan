@@ -300,6 +300,22 @@ html[data-returning] .auth-card { display: none; }
   white-space: nowrap;
 }
 
+/* Sync state, small enough to ignore when everything is fine and coloured
+   enough to notice when it is not. */
+.sync-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--border);
+  flex-shrink: 0;
+  transition: background var(--tr);
+}
+.sync-dot--ok      { background: var(--success-text); }
+.sync-dot--busy    { background: var(--warning-text); animation: syncPulse 1s ease-in-out infinite; }
+.sync-dot--offline { background: var(--text-3); }
+.sync-dot--error   { background: var(--danger-text); }
+
+@keyframes syncPulse { 50% { opacity: 0.3; } }
+
 .user-avatar {
   width: 30px; height: 30px;
   border-radius: 50%;

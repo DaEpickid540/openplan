@@ -120,9 +120,55 @@ export function subscribe(fn) {
 
 function notify() { listeners.forEach(fn => fn(state)); }
 
-function commit() { persist(); notify(); }
+// Called after every LOCAL mutation, and deliberately not after a remote one:
+// echoing a change straight back to where it came from is how a sync loop
+// starts. sync.js registers here.
+let onLocalChange = null;
+
+export function setLocalChangeHandler(fn) { onLocalChange = fn; }
+
+function commit() {
+  persist();
+  notify();
+  onLocalChange?.();
+}
 
 export function getState() { return state; }
+
+/** The planner as a plain, serialisable document — what gets written to
+ *  Firestore, and the shape `replaceAll` expects back. */
+export function snapshot() {
+  return {
+    version: VERSION,
+    settings: state.settings,
+    tasks: state.tasks,
+    assignments: state.assignments,
+    rules: state.rules,
+    ruleState: state.ruleState,
+  };
+}
+
+/** Adopts a document that came from somewhere else (the cloud). Persists and
+ *  repaints, but does NOT fire the local-change handler, so applying a remote
+ *  update never schedules a push of what we were just handed. */
+export function replaceAll(doc) {
+  const base = blank();
+  state = {
+    version: VERSION,
+    settings: { ...base.settings, ...(doc.settings || {}) },
+    tasks: Array.isArray(doc.tasks) ? doc.tasks : [],
+    assignments: Array.isArray(doc.assignments) ? doc.assignments : [],
+    rules: Array.isArray(doc.rules) ? doc.rules : [],
+    ruleState: (doc.ruleState && typeof doc.ruleState === 'object') ? doc.ruleState : {},
+  };
+  persist();
+  notify();
+}
+
+/** Is this document empty enough that adopting another one loses nothing? */
+export function isEmpty() {
+  return !state.tasks.length && !state.assignments.length && !state.rules.length;
+}
 
 export function uid(prefix = 'i') {
   return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
