@@ -147,4 +147,13 @@
 
   var btnsize = localStorage.getItem('openplan-btnsize');
   if (btnsize && btnsize !== 'medium') r.setAttribute('data-btnsize', btnsize);
+
+  // Restoring a stored session is asynchronous, so a returning user would
+  // otherwise be shown a "Continue with Google" screen for a moment on every
+  // single load — persistent auth that visibly asks you to sign in again is
+  // not persistent as far as anyone can tell. This flag, written by auth.js,
+  // swaps the sign-in card for a spinner until Firebase has answered. It is
+  // only a hint: auth.js clears it either way, so a stale flag costs one
+  // spinner, never a missing sign-in button.
+  if (localStorage.getItem('openplan-session')) r.setAttribute('data-returning', '1');
 })();

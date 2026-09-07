@@ -133,6 +133,8 @@ public/
   js/month.js         the month calendar
   js/day-sheet.js     the fullscreen day view, opened from month and week
   js/swipe.js         touch swipe-to-step, shared by both grids
+  js/firebase.js      SDK init, Google provider, persistence
+  js/auth.js          the sign-in gate and the signed-in chrome
   js/homework.js      assignments and the session planner
   js/rules.js         the Recurring page and its editor
   js/settings.js      preferences, export/import
@@ -155,8 +157,44 @@ derives every text tone from a contrast ratio against the actual background
 rather than from fixed hex values, which is what lets the brightness slider run
 from black to white without any part of the UI going illegible in the middle.
 
+## Sign-in
+
+Google OAuth via Firebase Auth, with `browserLocalPersistence` — the session
+survives reloads, closed tabs and browser restarts until you sign out. Popup
+flow, falling back to redirect when the popup is blocked.
+
+A returning user never sees the sign-in card: `theme-preload.js` reads a flag
+written at sign-in and shows a spinner instead while Firebase restores the
+session, because persistent auth that visibly asks you to sign in again on every
+load is not persistent as far as anyone can tell. The flag is only a hint —
+`auth.js` clears it whichever way auth resolves, so a stale one costs a spinner,
+never a missing sign-in button.
+
+### Project setup
+
+Auth lives in the same `personal-suite-ca587` project as Hosting. Two things must
+be true there, and neither is in this repo:
+
+1. **Authentication → Sign-in method → Google** is enabled.
+2. **Authentication → Settings → Authorized domains** contains every domain the
+   app is served from. Firebase authorises `personal-suite-ca587.firebaseapp.com`
+   and `.web.app` automatically, but an extra Hosting site is not covered —
+   `openplan.web.app` has to be added by hand, or sign-in fails with
+   `auth/unauthorized-domain`. The gate says exactly that when it happens.
+
+The Firebase web config in `js/firebase.js` is not a secret; it identifies the
+project and is visible in any client build. What guards data is the authorized
+domain list and the security rules.
+
 ## Data
 
-Everything is one JSON document in `localStorage` under `openplan-data`. Nothing
-leaves the browser. Clearing site data clears the planner, so use **Settings →
-Export** for a copy or to move it to another device.
+Everything is one JSON document in `localStorage`, under `openplan-data:<uid>` —
+scoped per signed-in user, so two Google accounts on one browser get their own
+planner rather than silently adopting and then overwriting each other's week. A
+planner written before sign-in existed is adopted once, by the first user to sign
+in, and the unscoped key is then removed.
+
+It is still **local to the browser**: signing in on another device gives you an
+empty planner. Use **Settings → Export** to move it. Syncing the document to
+Firestore per user is the obvious next step and the only file that would need to
+change is `store.js`, which is the sole writer of storage.

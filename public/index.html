@@ -20,7 +20,47 @@
   <link rel="stylesheet" href="css/planner.css" />
   <script src="js/theme-preload.js"></script>
 </head>
-<body>
+<!-- Starts signed-out so the app behind the gate is out of the tab order from
+     the very first paint, not just once auth.js has run. -->
+<body class="signed-out">
+
+  <!-- ═══ SIGN-IN GATE ══════════════════════════════════════════════════════
+       Present in the markup rather than built by a module, so the very first
+       paint is either this or the app — never a flash of empty planner. It
+       starts visible and auth.js hides it once a stored session is restored. -->
+  <div class="auth-gate" id="authGate">
+    <div class="auth-restoring" aria-label="Restoring your session">
+      <span class="auth-spinner"></span>
+    </div>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="logo-dot" aria-hidden="true"></span>
+        <span class="auth-brand-name">OpenPlan</span>
+      </div>
+      <h1 class="auth-title">Your week, planned.</h1>
+      <p class="auth-sub">
+        Seven days you can type straight into, homework broken into sittings,
+        and the routines you never want to think about again.
+      </p>
+
+      <button class="auth-google" id="signInBtn" type="button">
+        <svg class="auth-google-mark" viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2.1 5.1-4.4 6.7v5.6h7.1c4.2-3.8 6.6-9.5 6.6-16.3z"/>
+          <path fill="#34A853" d="M24 46c6 0 11-2 14.6-5.4l-7.1-5.6c-2 1.3-4.5 2.1-7.5 2.1-5.8 0-10.7-3.9-12.4-9.1H4.3v5.8C7.9 41 15.4 46 24 46z"/>
+          <path fill="#FBBC05" d="M11.6 28c-.4-1.3-.7-2.6-.7-4s.3-2.7.7-4v-5.8H4.3C2.8 17.1 2 20.4 2 24s.8 6.9 2.3 9.8l7.3-5.8z"/>
+          <path fill="#EA4335" d="M24 10.9c3.3 0 6.2 1.1 8.5 3.3l6.3-6.3C34.9 4.3 30 2 24 2 15.4 2 7.9 7 4.3 14.2l7.3 5.8c1.7-5.2 6.6-9.1 12.4-9.1z"/>
+        </svg>
+        Continue with Google
+      </button>
+
+      <p class="auth-error" id="authError" hidden></p>
+
+      <p class="auth-note">
+        Your planner is stored in this browser and tied to your account.
+        Nothing is shared with anyone.
+      </p>
+    </div>
+  </div>
 
   <!-- ═══ SIDEBAR ═══════════════════════════════════════════════════════════ -->
   <aside class="sidebar" id="sidebar">
@@ -82,6 +122,10 @@
       </div>
       <div class="topbar-right">
         <span class="user-name muted-text small-text" id="todayLabel">—</span>
+        <span class="topbar-user">
+          <span class="user-name small-text" id="userName">—</span>
+          <span class="user-avatar" id="userAvatar" aria-hidden="true">?</span>
+        </span>
       </div>
     </header>
 
@@ -225,6 +269,26 @@
       <section id="settingsPage" class="page" aria-label="Settings">
 
         <div class="settings-wrap">
+          <div class="settings-section">
+            <div class="settings-section-header">
+              <div>
+                <div class="settings-section-title">Account</div>
+                <div class="settings-section-sub">Signed in with Google.</div>
+              </div>
+            </div>
+            <div class="settings-body">
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label" id="accountName">—</div>
+                  <div class="settings-hint" id="accountEmail">—</div>
+                </div>
+                <button class="btn btn--sm btn--ghost" id="signOutBtn" type="button">
+                  <i class="bi bi-box-arrow-right" aria-hidden="true"></i> Sign out
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div class="settings-section">
             <div class="settings-section-header">
               <div>

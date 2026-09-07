@@ -6,6 +6,7 @@
 // without either module knowing the other exists.
 
 import * as store from './store.js';
+import { initAuth } from './auth.js';
 import { initTheme } from './theme.js';
 import { el, toast, isModalOpen, closeModal } from './ui.js';
 import { todayKey, longLabel, daysBetween } from './dates.js';
@@ -127,11 +128,23 @@ function initShell() {
   window.addEventListener('openplan:error', (e) => toast(e.detail, 'danger'));
 }
 
+/** Rebinds the store to whoever is signed in, then repaints.
+ *
+ *  Runs on sign-in AND sign-out, so the previous account's week is never left
+ *  sitting in memory behind the gate. On sign-out the store falls back to the
+ *  unscoped document, which is empty for anyone who has only ever signed in. */
+function onUser(user) {
+  store.useUser(user?.uid || null);
+  renderCurrent();
+}
+
 /** Shortcuts. Every one of them is skipped while a field has focus, so typing
  *  "new week plan" into a day column does not fire N, W and P. */
 function initShortcuts() {
   document.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // Nothing behind the gate is reachable, so nothing behind it is shortcuttable.
+    if (!el('authGate').hidden) return;
     const tag = document.activeElement?.tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
       || document.activeElement?.isContentEditable;
@@ -201,6 +214,7 @@ function boot() {
   store.init();
   initShell();
   initTheme();
+  initAuth(onUser);
   week.initWeekPage();
   month.initMonthPage();
   homework.initHomeworkPage();

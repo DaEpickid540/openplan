@@ -7,8 +7,13 @@
 
 import { todayKey } from './dates.js';
 
-const KEY = 'openplan-data';
+// Data is stored per signed-in user. Two Google accounts on one browser get
+// their own planner, which they must: a shared key would mean signing in as
+// someone else silently adopts — and then overwrites — their week.
+const LEGACY_KEY = 'openplan-data';
 const VERSION = 1;
+
+let KEY = LEGACY_KEY;
 
 export const DEFAULT_SETTINGS = {
   weekStart: 1,          // 0 = Sunday, 1 = Monday
@@ -71,6 +76,30 @@ function persist() {
 
 function emitError(msg) {
   window.dispatchEvent(new CustomEvent('openplan:error', { detail: msg }));
+}
+
+/** Points the store at one user's document and loads it.
+ *
+ *  Called on every sign-in and sign-out, so the in-memory state can never be
+ *  left over from the previous account. A planner written before sign-in
+ *  existed is adopted by the first user to sign in and then left alone: doing
+ *  it once, and only into an empty document, is what stops a second account on
+ *  the same browser inheriting the first one's week.
+ */
+export function useUser(uid) {
+  KEY = uid ? `openplan-data:${uid}` : LEGACY_KEY;
+
+  if (uid && !localStorage.getItem(KEY)) {
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy) {
+      localStorage.setItem(KEY, legacy);
+      localStorage.removeItem(LEGACY_KEY);
+    }
+  }
+
+  state = load();
+  notify();
+  return state;
 }
 
 export function init() {
