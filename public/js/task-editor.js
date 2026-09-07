@@ -14,6 +14,7 @@
 
 import * as store from './store.js';
 import { detachOccurrence } from './recurring.js';
+import { parseQuickAdd } from './quickadd.js';
 import { esc, showModal, closeModal, toast, confirmDialog } from './ui.js';
 import { todayKey, addDays, longLabel, DAY_NAMES, parseKey } from './dates.js';
 
@@ -52,6 +53,10 @@ function openForm({ task, isNew, onDone }) {
           <label class="field-label" for="teTitle">Task</label>
           <input id="teTitle" class="text-input" value="${esc(task.title)}" autocomplete="off"
                  placeholder="${isNew ? 'What needs doing?' : ''}" />
+          <p class="field-hint">
+            Shorthand: <kbd>#Class</kbd> <kbd>~45m</kbd> <kbd>!</kbd> high <kbd>?</kbd> low —
+            these move into the fields below as you leave this box.
+          </p>
         </div>
 
         <div class="field-grid">
@@ -120,6 +125,30 @@ function openForm({ task, isNew, onDone }) {
     });
   });
 
+  /** Pulls any shorthand out of the title and into the fields it names.
+   *
+   *  Runs when the title loses focus and again just before saving, so the
+   *  tokens are visibly absorbed rather than silently applied — and so a title
+   *  typed and submitted with Enter, which never blurs, is handled too. It is
+   *  idempotent: once the tokens are gone there is nothing left to find.
+   *
+   *  A title that is ONLY shorthand is left alone. Stripping it would clear the
+   *  field the person is still typing into and look like the app eating input. */
+  const absorbShorthand = () => {
+    const raw = $('#teTitle').value;
+    const parsed = parseQuickAdd(raw);
+    if (!parsed.title || parsed.title === raw.trim()) return;
+
+    $('#teTitle').value = parsed.title;
+    if (parsed.course) $('#teCourse').value = parsed.course;
+    if (parsed.minutes) $('#teMinutes').value = String(parsed.minutes);
+    // parseQuickAdd only returns a non-normal priority when a marker was found,
+    // so this cannot quietly overwrite a priority chosen from the dropdown.
+    if (parsed.priority !== 'normal') $('#tePriority').value = parsed.priority;
+  };
+
+  $('#teTitle').addEventListener('blur', absorbShorthand);
+
   const collect = () => ({
     title: $('#teTitle').value.trim(),
     date: $('#teDate').value || null,
@@ -130,6 +159,7 @@ function openForm({ task, isNew, onDone }) {
   });
 
   const save = () => {
+    absorbShorthand();
     const fields = collect();
     // An untitled new task is almost always a stray Enter, so it is a no-op
     // rather than an "Untitled" row someone then has to find and delete.

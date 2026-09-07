@@ -8,6 +8,7 @@
 
 import * as store from './store.js';
 import { openDaySheet, itemsOn } from './day-sheet.js';
+import { holidayOn } from './holidays.js';
 import { enableSwipe } from './swipe.js';
 import { esc, el, playAnim } from './ui.js';
 import {
@@ -69,7 +70,10 @@ export function render() {
 
 function cell(dateKey, today) {
   const { due, tasks } = itemsOn(dateKey);
-  const all = [...due, ...tasks];
+  const holiday = store.getSettings().showHolidays ? holidayOn(dateKey) : null;
+  // The holiday leads the cell: it is context for everything under it, not
+  // another item competing with them.
+  const all = [...(holiday ? [{ kind: 'holiday', title: holiday }] : []), ...due, ...tasks];
   const outside = !sameMonth(dateKey, viewKey);
   const d = parseKey(dateKey);
   const weekend = d.getDay() === 0 || d.getDay() === 6;
@@ -79,10 +83,11 @@ function cell(dateKey, today) {
   if (outside) classes.push('month-cell--outside');
   if (weekend) classes.push('month-cell--weekend');
   if (dateKey < today) classes.push('month-cell--past');
+  if (holiday) classes.push('month-cell--holiday');
 
   const shown = all.slice(0, MAX_PILLS);
   const hidden = all.length - shown.length;
-  const openTasks = tasks.filter(t => !t.done).length;
+  const openTasks = tasks.filter(t => !t.done).length;   // holidays are not work
 
   return `
     <button class="${classes.join(' ')}" type="button" data-cell="${dateKey}"
@@ -102,6 +107,7 @@ function cell(dateKey, today) {
 }
 
 function dotClass(item) {
+  if (item.kind === 'holiday') return ' month-dot--holiday';
   if (item.kind === 'due') return ' month-dot--due';
   if (item.done) return ' month-dot--done';
   if (item.priority === 'high') return ' month-dot--high';
@@ -109,6 +115,12 @@ function dotClass(item) {
 }
 
 function pill(item) {
+  if (item.kind === 'holiday') {
+    // No icon here, unlike the week board's strip: a month cell is ~85px wide
+    // and the glyph costs exactly the room "Christmas Eve" needs. The tint and
+    // the top position already say what it is.
+    return `<span class="month-pill month-pill--holiday">${esc(item.title)}</span>`;
+  }
   if (item.kind === 'due') {
     return `<span class="month-pill month-pill--due${item.done ? ' month-pill--done' : ''}">
       <i class="bi bi-flag-fill" aria-hidden="true"></i>${esc(item.title)}

@@ -42,6 +42,22 @@ came from a one-line box on the board, existing ones from a modal — which mean
 the fields a task could have depended on how it happened to be born, and half of
 them were only reachable by adding a task and then immediately reopening it.
 
+The title field takes shorthand, so a task with a class, an estimate and a
+priority is still one line of typing:
+
+| You type | You get |
+| --- | --- |
+| `#Chem` | tags the task with a class or project |
+| `~45m`, `~1h`, `~1.5h` | how long it needs |
+| `!` | high priority |
+| `?` | low priority |
+
+The tokens are absorbed when the title loses focus, so they visibly move into the
+fields they set rather than being swallowed on save — shorthand that edits state
+you cannot see is indistinguishable from the app mangling your title. A title
+that is *only* shorthand is left alone, since stripping it would clear the box
+someone is still typing into.
+
 Tasks drag between days and into the **Unscheduled** tray at the bottom, which is
 where things go when you know you have to do them but not when. Unfinished work
 from earlier days is flagged in a banner with one button to pull it into today —
@@ -99,8 +115,19 @@ updates every future day at once. On the board, ticking one off marks only that
 day, and dragging one to another day detaches just that occurrence and leaves the
 rule alone.
 
+**Holidays** — US holidays are labelled on the board, the calendar and the day
+sheet, in their own colour so they cannot be mistaken for a due date or a
+priority. They are computed from rules rather than fetched, so any year works
+with no data file to keep current and no network call: a planner that cannot
+tell you it is Thanksgiving on a train would be a poor trade for a set of dates
+that has not moved in decades. Labelling is all they do — nothing is cleared,
+moved or rescheduled, because whether a holiday is a day off is a question about
+your life rather than about the calendar. Adding another country is one more
+table in `holidays.js`; the machinery is not US-specific. Turn the whole thing
+off in Settings.
+
 **Settings** — week start day (Sunday by default; Monday and Saturday also
-available), session length, and the appearance controls
+available), holidays on or off, session length, and the appearance controls
 (brightness, accent, presets, button size). Also export/import, since the data
 lives only in this browser.
 
@@ -130,6 +157,8 @@ public/
   js/recurring.js     rules → the occurrences a day shows
   js/week.js          the board
   js/task-editor.js   the one task form, for creating and editing alike
+  js/quickadd.js      the shorthand the title field absorbs
+  js/holidays.js      holiday rules, computed per year
   js/month.js         the month calendar
   js/day-sheet.js     the fullscreen day view, opened from month and week
   js/swipe.js         touch swipe-to-step, shared by both grids

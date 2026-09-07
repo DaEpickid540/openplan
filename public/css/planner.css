@@ -226,6 +226,30 @@
 }
 .day-add-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
+/* ── HOLIDAY LABEL ───────────────────────────────────────────── */
+/* A strip under the day heading rather than a badge inside it: at a seventh of
+   the board's width the heading has room for a date and a count, and squeezing
+   "Martin Luther King Jr. Day" in beside them would truncate to nothing. */
+.day-holiday {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px 5px;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--holiday-text);
+  background: var(--holiday-bg);
+  border-bottom: 1px solid var(--holiday-border);
+  flex-shrink: 0;
+}
+.day-holiday i { font-size: 0.66rem; flex-shrink: 0; }
+.day-holiday span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Today still wins the border — a holiday tints, it does not claim the day. */
+.day-col--holiday { border-color: var(--holiday-border); }
+.day-col--today.day-col--holiday { border-color: var(--accent-border); }
+
 /* ── TASK ROW ────────────────────────────────────────────────── */
 .task {
   display: flex;
@@ -448,6 +472,8 @@
    for the week rows, not part of the month you are reading. */
 .month-cell--outside { opacity: 0.42; }
 .month-cell--past .month-date { opacity: 0.65; }
+.month-cell--holiday { background: var(--holiday-bg); border-color: var(--holiday-border); }
+/* Listed after the holiday rule so today keeps its outline on a holiday. */
 .month-cell--today { border-color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-border); }
 .month-cell--today .month-date { color: var(--accent-text); font-weight: 700; }
 
@@ -495,6 +521,12 @@
   color: var(--warning-text);
   background: var(--warning-bg);
 }
+.month-pill--holiday {
+  border-left-color: var(--holiday-text);
+  color: var(--holiday-text);
+  background: var(--holiday-bg);
+  font-weight: 600;
+}
 .month-pill--due i { font-size: 0.58rem; margin-right: 3px; }
 .month-pill--done { color: var(--text-3); text-decoration: line-through; opacity: 0.75; }
 
@@ -508,6 +540,7 @@
   background: var(--text-3);
 }
 .month-dot--due  { background: var(--warning-text); }
+.month-dot--holiday { background: var(--holiday-text); }
 .month-dot--high { background: var(--danger-text); }
 .month-dot--done { background: var(--success-text); opacity: 0.6; }
 

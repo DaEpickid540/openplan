@@ -8,6 +8,7 @@
 
 import * as store from './store.js';
 import { occurrencesOn } from './recurring.js';
+import { holidayOn } from './holidays.js';
 import { openTaskEditor, openNewTask } from './task-editor.js';
 import { openDaySheet } from './day-sheet.js';
 import { enableSwipe } from './swipe.js';
@@ -129,10 +130,13 @@ function dayColumn(dateKey, today, settings) {
   const d = parseKey(dateKey);
   const weekend = d.getDay() === 0 || d.getDay() === 6;
 
+  const holiday = settings.showHolidays ? holidayOn(dateKey) : null;
+
   const classes = ['day-col'];
   if (dateKey === today) classes.push('day-col--today');
   else if (dateKey < today) classes.push('day-col--past');
   if (weekend) classes.push('day-col--weekend');
+  if (holiday) classes.push('day-col--holiday');
 
   const countLabel = items.length
     ? `${done}/${items.length}`
@@ -147,6 +151,9 @@ function dayColumn(dateKey, today, settings) {
         <span class="day-head-count${items.length && done === items.length ? ' all-done' : ''}">${countLabel}</span>
         <span class="day-head-expand" aria-hidden="true"><i class="bi bi-arrows-angle-expand"></i></span>
       </button>
+      ${holiday ? `<div class="day-holiday" title="${esc(holiday)}">
+        <i class="bi bi-stars" aria-hidden="true"></i><span>${esc(holiday)}</span>
+      </div>` : ''}
       <div class="day-tasks" data-drop="${dateKey}">
         ${items.length ? items.map(taskRow).join('') : '<div class="day-empty">—</div>'}
       </div>

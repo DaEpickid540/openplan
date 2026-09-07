@@ -60,6 +60,15 @@
   --info-bg:        rgba(35, 152, 225, 0.10);
   --info-border:    rgba(35, 152, 225, 0.24);
 
+  /* Holidays get their own hue rather than borrowing one. Amber is due dates,
+     red is priority, green is done, blue is a class tag — a holiday reusing any
+     of those would read as a status it does not have. */
+  --holiday-base:   #8b6fd8;
+  --holiday: var(--holiday-base);
+  --holiday-text: var(--holiday-base);
+  --holiday-bg:     rgba(139, 111, 216, 0.12);
+  --holiday-border: rgba(139, 111, 216, 0.28);
+
   /* Layout */
   --sidebar-w:        220px;
   --sidebar-collapsed: 56px;
@@ -96,6 +105,7 @@
     --danger-text:  oklch(from var(--danger-base)  var(--hue-l) calc(c * var(--hue-c)) h);
     --warning-text: oklch(from var(--warning-base) var(--hue-l) calc(c * var(--hue-c)) h);
     --info-text:    oklch(from var(--info-base)    var(--hue-l) calc(c * var(--hue-c)) h);
+    --holiday-text: oklch(from var(--holiday-base) var(--hue-l) calc(c * var(--hue-c)) h);
   }
 }
 
@@ -666,6 +676,15 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.55; }
   font-weight: 600;
 }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* Sits under a field to explain it. Quiet enough to ignore once learned, which
+   is the point: shorthand nobody can discover is shorthand nobody uses. */
+.field-hint {
+  font-size: 0.66rem;
+  line-height: 1.7;
+  color: var(--text-3);
+}
+.field-hint kbd { margin-right: 1px; }
 
 /* ── BUTTONS ─────────────────────────────────────────────────── */
 .btn {

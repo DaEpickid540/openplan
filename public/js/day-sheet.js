@@ -7,6 +7,7 @@
 
 import * as store from './store.js';
 import { occurrencesOn } from './recurring.js';
+import { holidayOn } from './holidays.js';
 import { openTaskEditor, openNewTask } from './task-editor.js';
 import { esc, showModal, closeModal } from './ui.js';
 import { parseKey, longLabel, formatMinutes, relativeLabel, DAY_NAMES } from './dates.js';
@@ -29,7 +30,7 @@ export function itemsOn(dateKey) {
 export function openDaySheet(dateKey) {
   const box = showModal({
     title: longLabel(dateKey),
-    sub: `${DAY_NAMES[parseKey(dateKey).getDay()]} · ${relativeLabel(dateKey)}`,
+    sub: daySubtitle(dateKey),
     fullscreen: true,
     body: `
       <div class="modal-body">
@@ -99,6 +100,15 @@ export function openDaySheet(dateKey) {
   });
 
   paint();
+}
+
+/** "Monday · Today · Labor Day" — the holiday, when there is one, reads as part
+ *  of what the day IS rather than as an item sitting on it. */
+function daySubtitle(dateKey) {
+  const bits = [DAY_NAMES[parseKey(dateKey).getDay()], relativeLabel(dateKey)];
+  const holiday = store.getSettings().showHolidays ? holidayOn(dateKey) : null;
+  if (holiday) bits.push(holiday);
+  return bits.join(' · ');
 }
 
 function sheetMeta(t) {

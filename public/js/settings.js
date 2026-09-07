@@ -13,6 +13,7 @@ export function render() {
   el('setWeekStart').value = String(s.weekStart);
   el('setCarryOver').checked = !!s.carryOver;
   el('setDoneLast').checked = !!s.showDoneLast;
+  el('setHolidays').checked = !!s.showHolidays;
   el('setSessionLen').value = String(s.defaultSessionMin);
 
   const st = store.getState();
@@ -42,6 +43,9 @@ export function initSettingsPage() {
 
   el('setDoneLast').addEventListener('change', (e) =>
     store.setSetting('showDoneLast', e.target.checked));
+
+  el('setHolidays').addEventListener('change', (e) =>
+    store.setSetting('showHolidays', e.target.checked));
 
   el('setSessionLen').addEventListener('change', (e) => {
     const v = Math.max(5, Math.min(240, Number(e.target.value) || 30));

@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS = {
   carryOver: true,       // surface unfinished past tasks in the overdue banner
   defaultSessionMin: 30, // one homework work-session, in minutes
   showDoneLast: true,    // sink finished tasks to the bottom of their day
+  showHolidays: true,    // label holidays on the board and the calendar
   settingsVersion: SETTINGS_VERSION,
 };
 
