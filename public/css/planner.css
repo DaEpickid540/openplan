@@ -254,27 +254,53 @@
 .task--high::before { background: var(--danger-text); }
 .task--low::before  { background: var(--info-text); }
 
+/* The tick control is a square button carrying a small circle, not a circular
+   button. Splitting the two lets the hit area grow to something reachable with
+   a thumb while the indicator stays the quiet dot it was — a 32px disc would
+   dominate a row whose text is 0.74rem. The square sits on the right, opposite
+   the priority rail, so the left edge of every row stays the title. */
 .task-check {
+  width: 32px; height: 32px;
+  flex-shrink: 0;
+  align-self: center;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  transition: background var(--tr), border-color var(--tr);
+}
+.task-check:hover { border-color: var(--accent-text); background: var(--accent-bg); }
+.task-check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.task-check-dot {
   width: 15px; height: 15px;
   border-radius: 50%;
   border: 1.5px solid var(--text-3);
-  flex-shrink: 0;
-  margin-top: 2px;
   display: flex; align-items: center; justify-content: center;
-  transition: border-color var(--tr), background var(--tr), color var(--tr);
   color: transparent;
   font-size: 0.55rem;
-  padding: 0;
-  background: none;
+  transition: border-color var(--tr), background var(--tr), color var(--tr);
 }
-.task-check:hover { border-color: var(--accent-text); color: var(--accent-border); }
-.task-check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.task-check:hover .task-check-dot { border-color: var(--accent-text); }
 
-.task--done .task-check {
+/* Driven by the button's own aria-pressed rather than by a class on some
+   ancestor, because the three places this control appears mark "done"
+   differently — a class on the task row, a class on the title, a class on the
+   homework card — and only the button itself states it everywhere. */
+.task-check[aria-pressed="true"] {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+}
+.task-check[aria-pressed="true"] .task-check-dot {
   background: var(--success);
   border-color: var(--success);
   color: #fff;
 }
+
+/* A homework card is several lines tall, so its tick sits at the top rather
+   than floating in the middle of a paragraph of metadata. */
+.hw-card .task-check { align-self: flex-start; }
 
 .task-main { flex: 1; min-width: 0; }
 

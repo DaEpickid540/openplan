@@ -9,7 +9,7 @@
 // ship while browsers keep running the previous build's JavaScript, and every
 // deployed fix appears to do nothing at all.
 
-const CACHE = 'openplan-v6';
+const CACHE = 'openplan-v7';
 const SHELL = [
   './',
   './index.html',

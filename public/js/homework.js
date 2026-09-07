@@ -189,9 +189,8 @@ function card(a, today) {
   return `
     <article class="${cls.join(' ')}" data-hw="${esc(a.id)}">
       <button class="task-check" type="button" data-hw-toggle="${esc(a.id)}"
-              aria-label="${a.done ? 'Mark not done' : 'Mark done'}" aria-pressed="${a.done}"
-              style="margin-top:4px">
-        <i class="bi bi-check-lg" aria-hidden="true"></i>
+              aria-label="${a.done ? 'Mark not done' : 'Mark done'}" aria-pressed="${a.done}">
+        <span class="task-check-dot"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
       </button>
       <div class="hw-card-main">
         <div class="hw-title">${esc(a.title)}</div>

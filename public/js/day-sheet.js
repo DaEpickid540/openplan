@@ -64,13 +64,13 @@ export function openDaySheet(dateKey) {
       tasks.length ? '<div class="section-label">Tasks</div>' : '',
       ...tasks.map(t => `
         <div class="sheet-row">
-          <button class="task-check" type="button" data-sheet-toggle="${esc(t.id)}"
-                  aria-label="${t.done ? 'Mark not done' : 'Mark done'}" aria-pressed="${t.done}">
-            <i class="bi bi-check-lg" aria-hidden="true"></i>
-          </button>
           <button class="sheet-row-open" type="button" data-sheet-open="${esc(t.id)}">
             <span class="sheet-row-title${t.done ? ' sheet-row-title--done' : ''}">${esc(t.title)}</span>
             ${sheetMeta(t)}
+          </button>
+          <button class="task-check" type="button" data-sheet-toggle="${esc(t.id)}"
+                  aria-label="${t.done ? 'Mark not done' : 'Mark done'}" aria-pressed="${t.done}">
+            <span class="task-check-dot"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
           </button>
         </div>`),
       (!due.length && !tasks.length)

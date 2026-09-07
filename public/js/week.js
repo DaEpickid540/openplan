@@ -182,14 +182,14 @@ function taskRow(t) {
 
   return `
     <article class="${cls.join(' ')}" data-task="${esc(t.id)}" draggable="true" tabindex="0">
-      <button class="task-check" type="button" data-toggle="${esc(t.id)}"
-              aria-label="${t.done ? 'Mark not done' : 'Mark done'}" aria-pressed="${t.done}">
-        <i class="bi bi-check-lg" aria-hidden="true"></i>
-      </button>
       <div class="task-main" data-open="${esc(t.id)}">
         <div class="task-title">${esc(t.title)}</div>
         ${tags.length ? `<div class="task-meta">${tags.join('')}</div>` : ''}
       </div>
+      <button class="task-check" type="button" data-toggle="${esc(t.id)}"
+              aria-label="${t.done ? 'Mark not done' : 'Mark done'}" aria-pressed="${t.done}">
+        <span class="task-check-dot"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
+      </button>
     </article>`;
 }
 
