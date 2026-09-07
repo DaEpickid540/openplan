@@ -8,6 +8,7 @@
 import * as store from './store.js';
 import { initAuth } from './auth.js';
 import { startSync, stopSync } from './sync.js';
+import { initLinking, refreshLinking } from './link.js';
 import { initTheme } from './theme.js';
 import { el, toast, isModalOpen, closeModal } from './ui.js';
 import { todayKey, longLabel, daysBetween } from './dates.js';
@@ -140,6 +141,7 @@ function onUser(user) {
   // listener can hand it a document, or the first snapshot lands in the
   // previous user's state.
   if (user) startSync(user.uid); else stopSync();
+  refreshLinking(user);
   renderCurrent();
 }
 
@@ -245,6 +247,7 @@ function boot() {
   initShell();
   initTheme();
   initSyncStatus();
+  initLinking();
   initAuth(onUser);
   week.initWeekPage();
   month.initMonthPage();

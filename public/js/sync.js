@@ -19,16 +19,37 @@
 import { db } from './firebase.js';
 import * as store from './store.js';
 import {
-  doc, onSnapshot, setDoc, serverTimestamp,
+  doc, getDoc, onSnapshot, setDoc, updateDoc, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
-const COLLECTION = 'openplan';
+export const COLLECTION = 'openplan';
+export const USERS = 'openplan-users';
+export const CODES = 'openplan-codes';
 const PUSH_DELAY = 700;   // ms of quiet before a write; typing is bursty
 
 let unsubscribe = null;
 let pushTimer = null;
 let ref = null;
 let uid = null;
+let plannerId = null;     // the document actually open — yours, or one you joined
+
+export function currentPlannerId() { return plannerId; }
+export function isGuest() { return !!plannerId && plannerId !== uid; }
+
+/** Which planner this account opens: its own by default, or one it has joined.
+ *  A missing or unreadable pointer falls back to the account's own planner,
+ *  because being unable to answer the question must not lock someone out of
+ *  the planner they definitely own. */
+async function resolvePlannerId(userId) {
+  try {
+    const snap = await getDoc(doc(db, USERS, userId));
+    const id = snap.exists() ? snap.data()?.plannerId : null;
+    return id || userId;
+  } catch (err) {
+    console.warn('[sync] could not read planner pointer, using own', err);
+    return userId;
+  }
+}
 
 /** Marks that this browser has already reconciled with this account, so the
  *  one-time union merge above happens once and never again. */
@@ -40,13 +61,19 @@ function setStatus(status, detail = '') {
 
 /** Starts mirroring `userId`'s planner. Safe to call repeatedly; each call
  *  tears down the previous subscription first. */
-export function startSync(userId) {
+export async function startSync(userId) {
   stopSync();
   if (!userId) return;
 
   uid = userId;
-  ref = doc(db, COLLECTION, uid);
   setStatus('syncing');
+  plannerId = await resolvePlannerId(userId);
+
+  // stopSync may have run while the pointer was being read (a fast sign-out),
+  // in which case there is nothing to attach to any more.
+  if (uid !== userId) return;
+
+  ref = doc(db, COLLECTION, plannerId);
 
   unsubscribe = onSnapshot(ref, (snap) => {
     // Our own un-acknowledged write, echoed back by the local cache. Applying
@@ -55,11 +82,27 @@ export function startSync(userId) {
 
     if (!snap.exists()) {
       // Nothing in the cloud yet: this account's first device. Whatever is here
-      // becomes the starting document, even if that is nothing.
+      // becomes the starting document, even if that is nothing. A guest never
+      // creates the planner it joined — if that document is gone, the owner
+      // deleted it, and inventing a replacement would be worse than nothing.
+      if (isGuest()) { setStatus('error', 'That shared planner no longer exists.'); return; }
       markSynced();
       push(true);
       return;
     }
+
+    // Membership is carried alongside the planner, so the linking UI can render
+    // without a second listener.
+    window.dispatchEvent(new CustomEvent('openplan:members', {
+      detail: {
+        plannerId,
+        owner: plannerId,
+        members: snap.data()?.members || [],
+        memberInfo: snap.data()?.memberInfo || {},
+        joinable: !!snap.data()?.joinable,
+        inviteExpires: Number(snap.data()?.inviteExpires) || 0,
+      },
+    }));
 
     const remote = snap.data()?.doc;
     if (!remote || typeof remote !== 'object') { markSynced(); push(true); return; }
@@ -84,12 +127,32 @@ export function startSync(userId) {
       if (JSON.stringify(store.snapshot()) !== JSON.stringify(remote)) push(true);
     }
     setStatus(snap.metadata.fromCache ? 'offline' : 'synced');
-  }, (err) => {
+  }, async (err) => {
     console.error('[sync] listener failed', err);
+    // Losing access to a planner you were a guest on means the owner removed
+    // you. Fall back to your own rather than sitting on a dead listener — the
+    // alternative is an app that looks broken for a reason it cannot explain.
+    if (err?.code === 'permission-denied' && isGuest()) {
+      await leaveSharedPlanner('You were removed from that shared planner.');
+      return;
+    }
     setStatus('error', describeSyncError(err));
   });
 
   store.setLocalChangeHandler(schedulePush);
+}
+
+/** Points this account back at its own planner and reattaches. */
+export async function leaveSharedPlanner(message = '') {
+  const me = uid;
+  if (!me) return;
+  try {
+    await setDoc(doc(db, USERS, me), { plannerId: me }, { merge: true });
+  } catch (err) {
+    console.warn('[sync] could not reset planner pointer', err);
+  }
+  if (message) window.dispatchEvent(new CustomEvent('openplan:unlinked', { detail: message }));
+  await startSync(me);
 }
 
 export function stopSync() {
@@ -100,11 +163,20 @@ export function stopSync() {
   unsubscribe = null;
   ref = null;
   uid = null;
+  plannerId = null;
   setStatus('idle');
 }
 
 function markSynced() {
-  if (uid) localStorage.setItem(syncedFlag(uid), '1');
+  if (plannerId) localStorage.setItem(syncedFlag(plannerId), '1');
+}
+
+/** Marks a planner as already reconciled, so the next attach skips the
+ *  one-time union merge and simply adopts the remote document. Joining a shared
+ *  planner is an explicit "use that one", not an invitation to fold this
+ *  device's own tasks into someone else's week. */
+export function markAdopted(id) {
+  localStorage.setItem(syncedFlag(id), '1');
 }
 
 function schedulePush() {
@@ -114,15 +186,28 @@ function schedulePush() {
   pushTimer = setTimeout(() => push(), PUSH_DELAY);
 }
 
-async function push(immediate = false) {
+async function push(create = false) {
   if (!ref) return;
-  if (!immediate) clearTimeout(pushTimer);
+  clearTimeout(pushTimer);
+  const payload = { doc: store.snapshot(), updatedAt: serverTimestamp() };
   try {
-    await setDoc(ref, { doc: store.snapshot(), updatedAt: serverTimestamp() });
-    // Offline, setDoc resolves against the local cache and the write sits in
-    // the queue — which is a success, not an error, and says so.
+    if (create) {
+      // Only the initial write names the whole document. Everything after it is
+      // an update, because a setDoc without merge would delete `members` and
+      // silently unshare the planner on the next keystroke — and merge is not
+      // the fix either: it deep-merges maps, so a deleted ruleState key or
+      // setting would come straight back.
+      await setDoc(ref, { ...payload, members: [uid], joinable: false, inviteExpires: 0 });
+    } else {
+      await updateDoc(ref, payload);
+    }
+    // Offline, the write resolves against the local cache and sits in the
+    // queue — which is a success, not an error, and says so.
     setStatus(navigator.onLine ? 'synced' : 'offline');
   } catch (err) {
+    if (err?.code === 'not-found' && !create && plannerId === uid) {
+      return push(true);
+    }
     console.error('[sync] write failed', err);
     setStatus('error', describeSyncError(err));
   }

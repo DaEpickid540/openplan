@@ -982,6 +982,63 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.55; }
 .settings-label { font-size: 0.78rem; font-weight: 500; color: var(--text); }
 .settings-hint  { font-size: 0.68rem; color: var(--text-3); margin-top: 2px; line-height: 1.5; }
 
+/* ── DEVICE LINKING ──────────────────────────────────────────── */
+.link-code-box {
+  width: 100%;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-bg);
+  border-radius: var(--r);
+  padding: 14px 16px;
+}
+
+/* Monospace and widely spaced: this is read off one screen and typed into
+   another, so the characters have to be individually distinguishable. */
+.link-code {
+  font-family: 'Courier New', monospace;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--accent-text);
+  user-select: all;
+  word-break: break-all;
+}
+.link-code-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 0.68rem;
+  color: var(--text-3);
+}
+
+.link-members { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+
+.link-member {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg-inset);
+}
+.link-member-who { display: flex; flex-direction: column; min-width: 0; }
+.link-member-name {
+  font-size: 0.76rem;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-member-role {
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-3);
+}
+
 /* ── THEME PRESETS ───────────────────────────────────────────── */
 .theme-preset-grid { display: flex; flex-wrap: wrap; gap: 8px; }
 

@@ -1,19 +1,18 @@
-// OpenPlan's Firestore rule.
+// OpenPlan's Firestore rules.
 //
 // ─── DO NOT DEPLOY THIS FILE AS-IS ──────────────────────────────────────────
 // personal-suite-ca587 is a shared project: authgate, grind-app, hoco, proxvocx
-// and others live in the same Firestore database and are governed by the same
-// single ruleset. Deploying this file replaces that ruleset entirely and would
-// lock every one of those apps out of their own data.
+// and others live in the same Firestore database under the same single ruleset.
+// Deploying this file replaces that ruleset entirely and would lock every one
+// of those apps out of their own data.
 //
 // It is deliberately NOT referenced from firebase.json, so `firebase deploy`
-// cannot pick it up by accident. Copy the match block below into the project's
-// existing ruleset instead — in the console, or in whichever repo owns the
-// real firestore.rules for this project.
+// cannot pick it up by accident. Copy the three match blocks below into the
+// project's existing ruleset instead.
 //
-// The collection name is `openplan` rather than the more obvious `users` for
-// the same reason: `users` is exactly the path another app in a shared project
-// is likely to have already claimed.
+// Collections are prefixed `openplan` rather than using obvious names like
+// `users`, for the same reason: those are exactly the paths another app in a
+// shared project has probably already claimed.
 
 rules_version = '2';
 
@@ -21,12 +20,57 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ─── copy from here ───────────────────────────────────────────────────
-    // One planner document per account. A signed-in user reads and writes
-    // their own and no one else's; the document id IS the uid, so there is
-    // nothing to cross-check against a field that a client could lie about.
-    match /openplan/{uid} {
+
+    // One planner per account, shared with any account the owner has invited.
+    // The document id is the OWNER's uid, which is why an owner needs no
+    // members entry to reach their own planner and why nothing had to be
+    // migrated when sharing was added.
+    match /openplan/{plannerId} {
+
+      function isMember() {
+        return request.auth != null && (
+          request.auth.uid == plannerId ||
+          request.auth.uid in resource.data.get('members', [])
+        );
+      }
+
+      // The one thing a non-member may do: add THEMSELVES, and nothing else,
+      // to a planner that is currently accepting joins.
+      //
+      // hasOnly(['members']) is what makes this safe — without it, presenting a
+      // code would be a licence to rewrite the whole planner. The concat check
+      // pins the new array to exactly the old one plus the caller, so a joiner
+      // cannot remove existing members or add anybody but themselves. And the
+      // expiry is checked here, server-side, rather than trusted to the owner's
+      // browser remembering to switch joining off before it closes the tab.
+      function selfJoinOnly() {
+        return request.auth != null
+          && resource.data.get('joinable', false) == true
+          && resource.data.get('inviteExpires', 0) > request.time.toMillis()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          && request.resource.data.members == resource.data.get('members', []).concat([request.auth.uid]);
+      }
+
+      allow read:   if isMember();
+      allow create: if request.auth != null && request.auth.uid == plannerId;
+      allow update: if isMember() || selfJoinOnly();
+      allow delete: if request.auth != null && request.auth.uid == plannerId;
+    }
+
+    // Which planner a given account opens. Private to that account.
+    match /openplan-users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+
+    // Invite codes. `get` and NOT `read`: read would also grant `list`, and a
+    // listable collection of codes is a collection of keys anyone can walk.
+    // Knowing the code is the secret; the code doc only names the planner.
+    match /openplan-codes/{code} {
+      allow get:    if request.auth != null;
+      allow create: if request.auth != null && request.resource.data.owner == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+    }
+
     // ─── to here ──────────────────────────────────────────────────────────
 
   }

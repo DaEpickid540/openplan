@@ -137,6 +137,7 @@ public/
   js/firebase.js      SDK init, Google provider, persistence, Firestore cache
   js/auth.js          the sign-in gate and the signed-in chrome
   js/sync.js          the Firestore mirror and the merge policy
+  js/link.js          invite codes, joining, and membership
   js/homework.js      assignments and the session planner
   js/rules.js         the Recurring page and its editor
   js/settings.js      preferences, export/import
@@ -212,24 +213,63 @@ A sync dot sits next to your avatar: green saved, amber saving, grey offline wit
 writes queued, red a problem (Settings spells it out). **Settings → Export** still
 produces a file, which is the only way to get the planner out of the account.
 
+### Sharing one planner between two accounts
+
+Firebase Auth allows one identity per provider, so two Google accounts can never
+be two logins for the same user — `linkWithPopup` with a second Google account
+just returns `provider-already-linked`. The accounts therefore stay separate and
+what is shared is the **planner document**.
+
+The planner id is the owner's uid, which is why nothing had to be migrated when
+sharing was added and why an owner needs no `members` entry to reach their own
+planner. A second account joins by adding itself to `members`; a pointer at
+`openplan-users/<uid>` records which planner each account opens.
+
+The owner cannot add the joiner, because they have no way to learn the joiner's
+uid before it arrives. So the joiner adds itself, and the rule constrains that
+write to exactly one thing — appending your own uid to `members`, on a planner
+whose invite window is open:
+
+- `hasOnly(['members'])` is what makes it safe. Without it, holding a code would
+  be a licence to rewrite the whole planner.
+- The `concat` check pins the new array to the old one plus the caller, so a
+  joiner cannot drop existing members or add anyone but themselves.
+- Expiry is checked in the rule against `request.time`, not trusted to the
+  owner's browser remembering to switch joining off before the tab closes.
+
+Codes are 8 characters from an alphabet with no `0 O 1 I L`, because they are
+read off one screen and typed into another. The join is a blind `arrayUnion`
+with no prior read — a non-member cannot read the planner, and `arrayUnion`
+produces exactly the array the rule expects.
+
+Joining **replaces** the joining device's own planner rather than merging into
+the shared one; it is an explicit "use that planner", not an invitation to fold
+a school laptop's scratch tasks into someone else's week. Losing access later
+(the owner removes you) drops that account back to its own planner rather than
+leaving a dead listener.
+
 ### Firestore rules — not deployed from this repo
 
 `personal-suite-ca587` is a shared project: authgate, grind-app, hoco, proxvocx
 and others use the same Firestore database under the same single ruleset.
 Deploying `firestore.rules` from here would replace that ruleset and lock every
 one of those apps out of their own data, so the file is deliberately **not**
-referenced from `firebase.json` and `firebase deploy` cannot pick it up. Copy its
-match block into the project's existing ruleset instead:
+referenced from `firebase.json` and `firebase deploy` cannot pick it up. Copy the
+three match blocks out of `firestore.rules` into the project's existing ruleset
+instead — `openplan/{plannerId}`, `openplan-users/{uid}` and
+`openplan-codes/{code}`.
 
-```
-match /openplan/{uid} {
-  allow read, write: if request.auth != null && request.auth.uid == uid;
-}
-```
+Two details in there are load-bearing rather than stylistic:
 
-The collection is `openplan` rather than `users` for the same reason: `users` is
-exactly the path another app in a shared project has probably already claimed.
-Until that rule exists, sync fails with `permission-denied` and the app says so.
+- `openplan-codes` grants `get` and **not** `read`. `read` would also grant
+  `list`, and a listable collection of invite codes is a collection of keys
+  anyone can walk.
+- Collections are prefixed `openplan` rather than named `users` or `codes`,
+  which are exactly the paths another app in a shared project has probably
+  already claimed.
+
+Until those rules exist, sync and linking fail with `permission-denied` and the
+app says so in words rather than a code.
 
 ### Settings migrations
 
