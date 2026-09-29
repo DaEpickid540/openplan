@@ -29,6 +29,7 @@ const PUSH_DELAY = 700;   // ms of quiet before a write; typing is bursty
 
 let unsubscribe = null;
 let pushTimer = null;
+let pushing = 0;          // writes sent and not yet acknowledged
 let ref = null;
 let uid = null;
 let plannerId = null;     // the document actually open — yours, or one you joined
@@ -105,26 +106,40 @@ export async function startSync(userId) {
     }));
 
     const remote = snap.data()?.doc;
-    if (!remote || typeof remote !== 'object') { markSynced(); push(true); return; }
+    // The document exists (it has members), so this is an update: a setDoc
+    // here would reset the members list and silently unshare the planner.
+    if (!remote || typeof remote !== 'object') { markSynced(); push(); return; }
 
-    const firstTime = !localStorage.getItem(syncedFlag(uid));
+    // Keyed by the planner, as markSynced and markAdopted write it. Keying the
+    // read by uid instead made a guest look first-time forever.
+    const firstTime = !localStorage.getItem(syncedFlag(plannerId));
     if (firstTime && !store.isEmpty()) {
       // The one moment two independent copies can exist — see the header.
       store.replaceAll(mergeDocuments(remote, store.snapshot()));
       markSynced();
-      push(true);
+      push();
       return;
     }
 
     markSynced();
+
+    // An edit made here that has not reached the cloud yet. The remote copy
+    // cannot contain it, so adopting it would erase the edit before the push
+    // that was about to send it — and the push would then send the erased
+    // version. Let the push land; its snapshot brings us back in step.
+    if (pushTimer || pushing) return;
+
     // Identical documents are common (our own write coming back from the
-    // server) and repainting on them just makes the board flicker.
-    if (JSON.stringify(remote) !== JSON.stringify(store.snapshot())) {
+    // server) and repainting on them just makes the board flicker. Compared
+    // key-order-blind: Firestore hands maps back with their keys sorted, so a
+    // plain JSON.stringify called every document "changed", pushed it, and
+    // looped on its own echo indefinitely.
+    if (!sameDocument(remote, store.snapshot())) {
       store.replaceAll(remote);
       // A document the store had to migrate on the way in now differs from what
       // the cloud holds. Normalise it there, or every future snapshot repaints
       // for the same reason and the next device inherits the stale copy.
-      if (JSON.stringify(store.snapshot()) !== JSON.stringify(remote)) push(true);
+      if (!sameDocument(store.snapshot(), remote)) push();
     }
     setStatus(snap.metadata.fromCache ? 'offline' : 'synced');
   }, async (err) => {
@@ -141,6 +156,12 @@ export async function startSync(userId) {
 
   store.setLocalChangeHandler(schedulePush);
 }
+
+// Leaving the page is the last chance to send an edit still in its debounce.
+window.addEventListener('pagehide', () => flushPush());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushPush();
+});
 
 /** Points this account back at its own planner and reattaches. */
 export async function leaveSharedPlanner(message = '') {
@@ -189,7 +210,9 @@ function schedulePush() {
 async function push(create = false) {
   if (!ref) return;
   clearTimeout(pushTimer);
+  pushTimer = null;
   const payload = { doc: store.snapshot(), updatedAt: serverTimestamp() };
+  pushing++;
   try {
     if (create) {
       // Only the initial write names the whole document. Everything after it is
@@ -210,7 +233,33 @@ async function push(create = false) {
     }
     console.error('[sync] write failed', err);
     setStatus('error', describeSyncError(err));
+  } finally {
+    pushing--;
   }
+}
+
+/** Sends a pending edit now rather than after the debounce. A phone switches
+ *  apps and a laptop lid closes well inside PUSH_DELAY, and a write that was
+ *  never issued is one the offline queue cannot save either. */
+export function flushPush() {
+  if (pushTimer) push();
+}
+
+/** Deep equality that ignores object key order — see the snapshot handler. */
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') {
+    return Object.keys(value).sort().reduce((out, k) => {
+      // A key holding undefined is absent once Firestore has stored it.
+      if (value[k] !== undefined) out[k] = canonical(value[k]);
+      return out;
+    }, {});
+  }
+  return value;
+}
+
+export function sameDocument(a, b) {
+  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 }
 
 /** Union of two planner documents by item id, with `primary` winning any
