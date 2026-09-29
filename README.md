@@ -219,23 +219,37 @@ domain list and the security rules.
 
 ## Data and sync
 
-The planner is one JSON document. It lives in `localStorage` under
-`openplan-data:<uid>` and is mirrored to Firestore at `openplan/<uid>`, so it
-follows the account across devices.
+The planner lives in `localStorage` under `openplan-data:<uid>` and is mirrored
+to Firestore at `openplan/<plannerId>`, so it follows the account across devices.
 
-**Local storage is a cache, not a second source of truth.** Once a device has
-synced with an account, every edit goes through Firestore, whose own IndexedDB
-cache queues writes while offline. That leaves exactly one moment where two
-genuinely independent copies can exist: the first time a device signs into an
-account while already holding a planner of its own.
+**The cloud copy is stored per item, not as one blob.** Each task, assignment,
+rule, setting and recurring tick is its own field — `planner.tasks.<id>` and so
+on — holding that item as a JSON string. A write only touches the items that
+changed, so two devices, or two accounts sharing a planner, can edit different
+things at the same time and both keep their edit. (The first version wrote the
+whole planner on every change, so whichever device wrote last silently erased
+what the other had done since it last heard from the cloud.) Items are strings
+rather than nested maps because Firestore indexes every nested field and caps a
+document at 40,000 index entries, and because strings compare exactly.
 
-Only that moment merges, and it merges by union of ids with the cloud winning
-collisions. Union is safe *there* precisely because those local items have never
-been in the cloud, so none of them can be something you deleted on another
-device. Merging on every sync would resurrect deletions — the classic failure of
-union-merge without tombstones — so afterwards the remote document simply wins.
-Per-item tombstones would buy correctness this app does not need, at the cost of
-a schema every other module would have to understand.
+Every device keeps a **base**: the cloud copy as it last saw it. What this device
+changed is exactly the difference between the base and the local planner; a
+snapshot from the cloud is applied by taking the remote copy and replaying those
+local changes on top. Deletes are `deleteField` on the item's key, so they stick.
+Two edits to the *same* item resolve last-writer-wins. The base is persisted,
+minus any write the server has not acknowledged yet, so an edit made just before
+a reload, or offline, is still recognised as this device's and sent again.
+
+A union merge happens at exactly one moment: the first time a browser holding a
+planner that has never been in the cloud signs into an account. Those items
+cannot be something deleted elsewhere, so a union loses nothing. Any other first
+attach — a new device, a joined planner, going back to your own — takes the
+cloud copy as it is.
+
+Planners saved by the first version (the whole thing under a `doc` field) are
+converted on first open; `doc` is left in place and no longer read. A tab still
+running the old build keeps writing `doc`, which nothing reads any more, so
+reload every open tab after deploying.
 
 A sync dot sits next to your avatar: green saved, amber saving, grey offline with
 writes queued, red a problem (Settings spells it out). **Settings → Export** still
@@ -270,6 +284,11 @@ read off one screen and typed into another. The join is a blind `arrayUnion`
 with no prior read — a non-member cannot read the planner, and `arrayUnion`
 produces exactly the array the rule expects.
 
+Which planner an account opens is *listened to*, not read once: joining or
+unlinking on one device moves that account's other devices over straight away.
+The last answer is also remembered locally, so a guest who opens the app offline
+still lands in the shared planner rather than quietly editing their own.
+
 Joining **replaces** the joining device's own planner rather than merging into
 the shared one; it is an explicit "use that planner", not an invitation to fold
 a school laptop's scratch tasks into someone else's week. Losing access later
@@ -298,6 +317,16 @@ Two details in there are load-bearing rather than stylistic:
 
 Until those rules exist, sync and linking fail with `permission-denied` and the
 app says so in words rather than a code.
+
+### Testing sync locally
+
+The Firebase emulators stand in for the real project, so nothing touches live
+data. With `firestore.rules` loaded by a throwaway config (see the warning above
+about deploying it), run `firebase emulators:start --only auth,firestore
+--project demo-openplan`, serve `public/`, and open the app with `?emulators` on
+both `http://localhost:<port>/` and `http://127.0.0.1:<port>/`. Two origins mean
+two separate storage areas, so they behave like two devices. `firebase.js` only
+switches to the emulators on a localhost URL that carries that flag.
 
 ### Settings migrations
 

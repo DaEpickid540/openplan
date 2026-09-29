@@ -16,7 +16,7 @@
 import { db } from './firebase.js';
 import {
   COLLECTION, USERS, CODES,
-  currentPlannerId, isGuest, startSync, leaveSharedPlanner, markAdopted,
+  currentPlannerId, isGuest, openPlanner, leaveSharedPlanner,
 } from './sync.js';
 import * as store from './store.js';
 import { el, esc, toast, confirmDialog } from './ui.js';
@@ -138,9 +138,9 @@ async function joinWithCode(raw) {
     return;
   }
 
-  // Skip the first-sign-in union merge: this is an explicit "use that planner".
-  markAdopted(target.plannerId);
-  await startSync(user.uid);
+  // A guest's first attach always takes the planner as it is — joining is an
+  // explicit "use that one", never a merge of this device's tasks into it.
+  openPlanner(target.plannerId);
   toast('Linked — this device now shows the shared planner', 'success');
   render();
 }

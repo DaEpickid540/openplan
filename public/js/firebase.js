@@ -16,8 +16,10 @@ import {
   getRedirectResult,
   signOut as fbSignOut,
   onAuthStateChanged,
+  connectAuthEmulator,
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {
+  connectFirestoreEmulator,
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
@@ -32,8 +34,16 @@ const config = {
   appId: '1:894530323591:web:679d34b1fba501b7fc6422',
 };
 
-export const app = initializeApp(config);
+// Local testing against the Firebase emulators, opted into per page load with
+// `?emulators` on a localhost URL — never by accident, and never in production.
+// Serving the same build from both localhost and 127.0.0.1 gives two origins,
+// and so two independent "devices", on one machine.
+const useEmulators = ['localhost', '127.0.0.1'].includes(location.hostname)
+  && new URLSearchParams(location.search).has('emulators');
+
+export const app = initializeApp(useEmulators ? { ...config, projectId: 'demo-openplan' } : config);
 export const auth = getAuth(app);
+if (useEmulators) connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
 
 /** Firestore with its own IndexedDB cache, which is what makes the planner work
  *  on a train: reads are served locally and writes queue until the network
@@ -46,6 +56,7 @@ export const auth = getAuth(app);
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
+if (useEmulators) connectFirestoreEmulator(db, '127.0.0.1', 8080);
 
 const provider = new GoogleAuthProvider();
 // Always ask which account, rather than silently reusing whichever Google
