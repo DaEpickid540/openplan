@@ -20,11 +20,14 @@ import { openNewTask } from './task-editor.js';
 import * as homework from './homework.js';
 import * as rules from './rules.js';
 import * as settings from './settings.js';
+import * as grades from './grades.js';
+import * as sgy from './schoology.js';
 
 const PAGES = {
   week:      { title: 'This Week',  render: week.render },
   month:     { title: 'Month',      render: month.render },
   homework:  { title: 'Homework',   render: homework.render },
+  grades:    { title: 'Grades',     render: grades.render },
   recurring: { title: 'Recurring',  render: rules.render },
   settings:  { title: 'Settings',   render: settings.render },
 };
@@ -57,9 +60,9 @@ function renderCurrent() {
   renderNavCounts();
 }
 
-/** The two numbers worth carrying in the chrome: what is left today, and how
- *  much homework is due soon. Anything more turns the sidebar into a dashboard
- *  nobody reads. */
+/** The numbers worth carrying in the chrome: what is left today, how much
+ *  homework is due soon, and how many classes are under the A line. Anything
+ *  more turns the sidebar into a dashboard nobody reads. */
 function renderNavCounts() {
   const today = todayKey();
   const openToday = store.tasksOn(today).filter(t => !t.done).length;
@@ -67,8 +70,11 @@ function renderNavCounts() {
     .filter(a => !a.done && a.due && daysBetween(today, a.due) <= 2)
     .length;
 
+  const belowA = grades.belowACount();
+
   el('weekCount').textContent = openToday ? String(openToday) : '';
   el('hwCount').textContent = dueSoon ? String(dueSoon) : '';
+  el('gradeCount').textContent = belowA ? String(belowA) : '';
   el('todayLabel').textContent = longLabel(today);
 }
 
@@ -138,6 +144,9 @@ function initShell() {
  *  unscoped document, which is empty for anyone who has only ever signed in. */
 function onUser(user) {
   store.useUser(user?.uid || null);
+  // Grades are kept apart from the planner (they never sync or share), but
+  // they follow the same account switch.
+  sgy.useGradesUser(user?.uid || null);
   // Order matters: the store must be pointing at this account before the
   // listener can hand it a document, or the first snapshot lands in the
   // previous user's state.
@@ -190,8 +199,9 @@ function initShortcuts() {
       case '1': show('week'); break;
       case '2': show('month'); break;
       case '3': show('homework'); break;
-      case '4': show('recurring'); break;
-      case '5': show('settings'); break;
+      case '4': show('grades'); break;
+      case '5': show('recurring'); break;
+      case '6': show('settings'); break;
       case 't':
         if (current === 'week') week.goToday();
         else if (current === 'month') month.goThisMonth();
@@ -226,7 +236,7 @@ function initShortcuts() {
       title: 'Keyboard shortcuts',
       body: `
         <div class="modal-body">
-          <div class="settings-row"><span class="settings-label">Jump to a page</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> <kbd>5</kbd></span></div>
+          <div class="settings-row"><span class="settings-label">Jump to a page</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd></span></div>
           <div class="settings-row"><span class="settings-label">Previous / next week or month</span><span><kbd>←</kbd> <kbd>→</kbd></span></div>
           <div class="settings-row"><span class="settings-label">Back to today</span><span><kbd>T</kbd></span></div>
           <div class="settings-row"><span class="settings-label">New item on this page</span><span><kbd>N</kbd></span></div>
@@ -248,11 +258,13 @@ function boot() {
   week.initWeekPage();
   month.initMonthPage();
   homework.initHomeworkPage();
+  grades.initGradesPage();
   rules.initRecurringPage();
   settings.initSettingsPage();
   initShortcuts();
 
   store.subscribe(renderCurrent);
+  sgy.subscribe(renderCurrent);
 
   const startPage = location.hash.replace('#', '');
   show(PAGES[startPage] ? startPage : 'week');

@@ -27,6 +27,9 @@ Firebase Hosting, in the `personal-suite-ca587` project on the `openplan` site:
 firebase deploy --only hosting
 ```
 
+The Grades page also needs the Cloudflare Worker in `worker/`. See
+[Deploying the Worker](#deploying-the-worker).
+
 `firebase.json` serves `public/` as-is. `sw.js`, `index.html` and the JS/CSS are
 sent `no-cache` — the filenames carry no content hash, so a cached module would
 pin the app to an old build; images and fonts get a week.
@@ -91,6 +94,62 @@ Settings) and spreads them evenly across the days between today and the due date
 The sessions are ordinary tasks on the board, so they tick off and drag like
 anything else, and the assignment card shows how many are done.
 
+**Grades** — every class from Schoology, measured against the A line, for
+keeping a 4.0. Classes are sorted by **cushion**, meaning how far each one sits
+above or below the A cutoff, smallest first. The class to worry about is the
+one closest to the line, not the one with the lowest number. Each card names
+the next ungraded assignment and what you need on it to keep the A: *Need
+38/50*, *Safe even with a zero*, or *a full score only reaches 88.9%*.
+
+Open a class for its categories, every graded item, and everything posted but
+not graded yet. Type a score into any row to see the grade it would produce,
+and add work the teacher has not posted yet as a made-up item. These what-ifs
+live in memory only: a scratchpad that survives a reload is one you forget is
+not real. **Homework** on an upcoming item puts it on the Homework page with its
+due date, ready for *Plan sessions*.
+
+The percentage shown is Schoology's own wherever it reports one. The local
+model (`gradecalc.js`) follows the gradebook: categories by points or by
+percent, drop-lowest, weights renormalised over categories with grades, and
+missing or incomplete work counted as zero. That model only answers what
+Schoology cannot, like needed scores and what-ifs. When the two disagree by up
+to 5 points, what-ifs are shifted by the difference so they start from
+Schoology's number. A bigger gap means Schoology is doing something the model
+does not (period weighting, a manual override), and the page says so instead of
+correcting for it.
+
+**Show / hide** hides any class (the eye on each card does the same, with
+Undo). A hidden class is off the page, out of the GPA, and not fetched at all.
+Schoology's grade history reaches back years, and any class from it that is
+not in this year's enrolment is listed under *Past classes*, hidden until
+switched on. Without that, a refresh brought back classes from first grade.
+
+**Upcoming** (beside *By class*) lists everything posted and not graded yet
+across every visible class, grouped by due date, each with what it needs to
+keep that class's A. **Plan** puts it on the board as a homework assignment
+plus work sessions. *Spread it out* uses the same session planner as the
+Homework page; *One day* puts it all on the day you pick. The form states the
+plan back before it is made ("4 sessions of about 30m, Oct 8 – Oct 14").
+Planning an item again replaces its sessions instead of adding a second
+assignment, and Undo restores the previous plan. Past-due work that is not
+graded yet is listed last, because now and then it is missing rather than
+waiting on the teacher.
+
+A class's detail view opens with two charts: the grade over time (the class
+recomputed after each graded item, so weights count) and every graded item's
+score, both against the A line, with a readout on hover or tap. Category
+standings are bars against the same line. The charts show what actually
+happened, so what-ifs change the numbers above them but never the history.
+
+**Scale** sets where each letter starts (90/80/70/60 by default) and whether
+89.5 rounds up. GPA is unweighted, and a class can be left out of it (homeroom,
+clubs) from its detail view.
+
+Grades are **not** part of the planner document. They are cached in this
+browser under `openplan-grades:<uid>` and never written to Firestore, because
+a planner shared with a second account must not become a way to read
+someone's grades. See [Schoology](#schoology) for where the API key lives.
+
 **Recurring** — repeat rules, including the awkward cadences:
 
 | Pattern | How |
@@ -133,7 +192,7 @@ lives only in this browser.
 
 ## Keyboard
 
-`1`–`5` switch pages · `←` `→` step a week or month · `T` back to today · `N` new
+`1`–`6` switch pages · `←` `→` step a week or month · `T` back to today · `N` new
 item on the current page · `Space` / `Enter` tick or open a focused task ·
 `Enter` in a form's title saves it · `Esc` closes a form · `?` shows the list.
 
@@ -167,11 +226,18 @@ public/
   js/sync.js          the Firestore mirror and the merge policy
   js/link.js          invite codes, joining, and membership
   js/homework.js      assignments and the session planner
+  js/grades.js        the Grades page, class detail and what-ifs
+  js/gradecalc.js     grade arithmetic: categories, drops, needed scores, GPA
+  js/schoology.js     saved credentials, fetching, the grades cache and prefs
   js/rules.js         the Recurring page and its editor
   js/settings.js      preferences, export/import
   js/theme-preload.js brightness → colour maths, applied before first paint
   js/theme.js         theme controls
   js/app.js           navigation, render loop, shortcuts
+worker/
+  index.js            Cloudflare Worker: token check, CORS, the /grades route
+  schoology.js        OAuth 1.0a signing and the normalised grades document
+  wrangler.toml       its config (no secrets)
 ```
 
 Pages expose `render()`; the store notifies `app.js` on any change and it
@@ -327,6 +393,70 @@ about deploying it), run `firebase emulators:start --only auth,firestore
 both `http://localhost:<port>/` and `http://127.0.0.1:<port>/`. Two origins mean
 two separate storage areas, so they behave like two devices. `firebase.js` only
 switches to the emulators on a localhost URL that carries that flag.
+
+## Schoology
+
+The browser cannot call Schoology directly. `api.schoology.com` sends no CORS
+headers, so a page cannot read its responses however the request is signed. A
+small Cloudflare Worker in `worker/` does the signing, and stores nothing. It
+has two routes:
+
+- `POST /grades/sections` returns who the key belongs to and every class.
+- `POST /grades/section` returns one class: its categories, Schoology's own
+  final grades, graded work, and assigned work not graded yet.
+
+The page calls the first, then the second for each class, three at a time.
+One call cannot do the lot: a free Worker may make 50 subrequests per call,
+and reading a class properly costs three or four.
+
+Schoology's API is uneven in ways this has to absorb:
+
+- The bulk `/users/{id}/grades` call was seen returning one class out of
+  seven. Grades are therefore asked for per class (`?section_id=`). When that
+  is empty too, the section gradebook (`/sections/{id}/grades`) is tried, and
+  each class records which source answered.
+- The same grading period is `p1163711` in the grades API and `1163711` on
+  assignments. Everything is keyed by the bare number. Before that was
+  normalised, no ungraded assignment matched any period, and every class
+  without grades looked empty.
+- Schoology allows 50 requests per 5 seconds, so a 429 waits and retries
+  rather than failing the class.
+
+One class failing does not fail the rest. It is listed in the warning above
+the classes, and **Settings → Schoology → Copy diagnostics** copies the layout
+of the loaded data (classes, periods, sources, counts, no scores) for a bug
+report.
+
+The API key and secret are entered in **Settings → Schoology** and saved on the
+account's own `openplan-users/<uid>` doc. That doc is private to the account
+under the existing rules, and is never the planner doc, which a linked account
+can read. You enter them once and every device signed into the account uses
+them. The secret is never shown back. The page sends them to the Worker with
+each refresh, over HTTPS.
+
+The Worker answers only requests carrying a valid Firebase ID token for this
+project. That is what keeps it from being an open Schoology relay for anyone
+who finds the URL, and each caller can only use credentials it already holds.
+
+To get a key: on your district's Schoology site, open `/api` (for example
+`yourdistrict.schoology.com/api`) while signed in as yourself.
+
+Why a Worker and not a Cloud Function: functions need the Blaze plan, and
+`personal-suite-ca587` is on Spark. A free Worker covers it.
+
+### Deploying the Worker
+
+```bash
+cd worker
+npx wrangler login
+npx wrangler deploy
+```
+
+There are no secrets to set. If the deployed URL changes, update `ENDPOINT` in
+`public/js/schoology.js`. If the page is served from an origin not listed in
+`ALLOWED_ORIGINS` in `wrangler.toml`, add it and redeploy. Otherwise the
+browser hides the Worker's answers and the page can only say it could not
+reach it.
 
 ### Settings migrations
 
