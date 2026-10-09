@@ -344,6 +344,9 @@ export function addAssignment(fields = {}) {
     done: false,
     doneAt: null,
     createdAt: Date.now(),
+    // Set only on assignments added from the Grades page, so it can tell
+    // which Schoology items are already on the planner.
+    ...(fields.schoologyId ? { schoologyId: String(fields.schoologyId) } : {}),
   };
   state.assignments.push(a);
   commit();

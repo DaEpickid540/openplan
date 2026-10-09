@@ -761,6 +761,190 @@ kbd {
   color: var(--text-3);
 }
 
+/* ── GRADES ──────────────────────────────────────────────────── */
+.grade-list { display: flex; flex-direction: column; gap: 8px; }
+
+/* Same card shape as homework, with the left rail carrying the one fact that
+   matters: how far this class sits from the A line. */
+.grade-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  border-radius: var(--r);
+  padding: 12px 16px;
+  cursor: pointer;
+  transition: border-color var(--tr);
+}
+.grade-card:hover { border-color: var(--accent-border); }
+.grade-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.grade-card--ok    { border-left-color: var(--success); }
+.grade-card--close { border-left-color: var(--warning); }
+.grade-card--below { border-left-color: var(--danger); }
+.grade-card--off   { opacity: 0.55; }
+
+.grade-card-main { flex: 1; min-width: 0; }
+.grade-course { font-size: 0.88rem; font-weight: 500; color: var(--text); word-break: break-word; }
+.grade-sub { font-size: 0.68rem; color: var(--text-3); margin-top: 2px; }
+.grade-next { color: var(--text-2); }
+.grade-next strong { font-weight: 500; color: var(--text); }
+
+/* 50–100% across the width, with a tick where the A starts. */
+.grade-bar {
+  position: relative;
+  height: 6px;
+  margin-top: 9px;
+  background: var(--bg-inset);
+  border-radius: var(--r-full);
+  overflow: visible;
+}
+.grade-bar-fill {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  border-radius: var(--r-full);
+  background: var(--text-3);
+}
+.grade-card--ok .grade-bar-fill    { background: var(--success); }
+.grade-card--close .grade-bar-fill { background: var(--warning); }
+.grade-card--below .grade-bar-fill { background: var(--danger); }
+.grade-bar-cut {
+  position: absolute; top: -3px; bottom: -3px;
+  width: 2px; margin-left: -1px;
+  background: var(--text);
+  border-radius: 1px;
+}
+
+.grade-hide { align-self: flex-start; opacity: 0.5; flex-shrink: 0; order: 3; }
+.grade-card:hover .grade-hide, .grade-hide:focus-visible { opacity: 1; }
+.grade-footnote { margin-top: 12px; }
+.link-btn {
+  background: none; border: none; padding: 0;
+  font: inherit; color: var(--accent-text);
+  cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+}
+.grade-manage { border: 1px solid var(--border); border-radius: var(--r); padding: 0 12px; }
+
+/* Classes / Upcoming switch, set apart from the period chips beside it */
+.grade-view { padding-right: 10px; margin-right: 2px; border-right: 1px solid var(--border); }
+
+/* Charts in the class detail */
+.grade-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.gc-host { position: relative; min-height: 60px; }
+.gc-wrap { position: relative; }
+.gc-svg { display: block; overflow: visible; }
+.gc-grid { stroke: var(--border); stroke-width: 1; }
+.gc-axis { fill: var(--text-3); font-size: 11px; font-family: var(--font-sans); }
+.gc-ref { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.gc-ref-label { fill: var(--text-2); font-size: 11px; font-weight: 500; font-family: var(--font-sans); }
+.gc-line { fill: none; stroke: var(--info-text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+/* A 2px ring in the surface colour keeps overlapping dots separable. */
+.gc-end, .gc-dot { fill: var(--info-text); stroke: var(--bg); stroke-width: 2; }
+.gc-end-label { fill: var(--text); font-size: 12px; font-weight: 600; font-family: var(--font-sans); }
+.gc-cross { stroke: var(--text-3); stroke-width: 1; }
+.gc-focus { fill: none; stroke: var(--text); stroke-width: 2; }
+.gc-hit { fill: transparent; cursor: crosshair; touch-action: pan-y; }
+.gc-tip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-sm);
+  padding: 6px 9px;
+  font-size: 0.7rem;
+  line-height: 1.45;
+  color: var(--text-2);
+  max-width: 220px;
+  z-index: 2;
+}
+.gc-tip strong { color: var(--text); font-weight: 600; }
+
+.grade-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  min-width: 64px;
+}
+.grade-letter { font-family: var(--font-serif); font-size: 1.7rem; line-height: 1; color: var(--text); }
+.grade-pct { font-size: 0.72rem; color: var(--text-2); margin-top: 3px; font-variant-numeric: tabular-nums; }
+.grade-card--below .grade-letter { color: var(--danger-text); }
+.grade-letter--lg { font-size: 2.6rem; }
+.grade-pct--lg { font-size: 1.1rem; margin: 0; }
+
+.grade-alert {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 0.74rem;
+  color: var(--warning-text);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--r);
+  padding: 9px 12px;
+  margin-bottom: 12px;
+}
+
+/* Class detail */
+.grade-summary { display: flex; flex-direction: column; gap: 8px; }
+.grade-summary-figure { display: flex; align-items: baseline; gap: 12px; }
+
+.grade-cats {
+  display: flex; flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  overflow: hidden;
+}
+.grade-cat {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) auto minmax(40px, 2fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 0.76rem;
+  border-top: 1px solid var(--border);
+}
+.grade-cat:first-child { border-top: none; }
+.grade-cat-title { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grade-cat-pct { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; min-width: 44px; }
+.grade-cat-bar { position: relative; height: 8px; background: var(--bg-inset); border-radius: var(--r-full); }
+.grade-cat-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--r-full); background: var(--info-text); }
+.grade-cat-fill--below { background: var(--warning-text); }
+.grade-cat-cut { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+
+.grade-rows { display: flex; flex-direction: column; gap: 6px; }
+.grade-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 9px 12px;
+}
+.grade-row-main { flex: 1; min-width: 0; }
+.grade-row-title { font-size: 0.8rem; color: var(--text); word-break: break-word; }
+.grade-row-title a { color: inherit; }
+.grade-row-title a:hover { color: var(--accent-text); }
+.grade-row-side { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.grade-score { font-size: 0.78rem; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.grade-wi { width: 84px; }
+
+.grade-need { font-size: 0.72rem; margin-top: 5px; font-weight: 500; }
+.grade-need:empty { display: none; }
+.grade-need--safe          { color: var(--success-text); }
+.grade-need--reachable     { color: var(--warning-text); }
+.grade-need--out-of-reach  { color: var(--danger-text); }
+
+.grade-extra-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.grade-extra-form .text-input { width: 90px; }
+.grade-extra {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 0.76rem;
+  padding: 4px 0;
+}
+
+.spin { display: inline-block; animation: authSpin 0.7s linear infinite; }
+
 /* ── RESPONSIVE BOARD ────────────────────────────────────────── */
 @media (max-width: 1450px) {
   .week-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -801,4 +985,6 @@ kbd {
   .tray-inner .task { width: 100%; }
   .hw-card { flex-direction: column; }
   .hw-actions { justify-content: flex-start; }
+  .grade-row { flex-wrap: wrap; }
+  .grade-row-side { width: 100%; justify-content: space-between; }
 }

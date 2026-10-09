@@ -92,6 +92,11 @@
         <span class="nav-label">Homework</span>
         <span class="nav-count" id="hwCount"></span>
       </button>
+      <button class="nav-item" data-page="grades">
+        <span class="nav-icon" aria-hidden="true"><i class="bi bi-mortarboard"></i></span>
+        <span class="nav-label">Grades</span>
+        <span class="nav-count" id="gradeCount" title="Classes below an A"></span>
+      </button>
       <button class="nav-item" data-page="recurring">
         <span class="nav-icon" aria-hidden="true"><i class="bi bi-arrow-repeat"></i></span>
         <span class="nav-label">Recurring</span>
@@ -247,6 +252,33 @@
         <div id="hwList"></div>
       </section>
 
+      <!-- ═══════════════════════ GRADES PAGE ════════════════════════════ -->
+      <section id="gradesPage" class="page" aria-label="Grades">
+        <div class="filter-bar" id="gradesToolbar">
+          <div class="chip-row grade-view" id="gradesView" role="group" aria-label="View">
+            <button class="chip selected" type="button" data-view="classes" aria-pressed="true">
+              <i class="bi bi-mortarboard" aria-hidden="true"></i> By class
+            </button>
+            <button class="chip" type="button" data-view="upcoming" aria-pressed="false">
+              <i class="bi bi-list-check" aria-hidden="true"></i> Upcoming
+            </button>
+          </div>
+          <div class="chip-row" id="gradePeriods" aria-label="Grading period"></div>
+          <span class="spacer"></span>
+          <span class="small-text muted-text" id="gradesUpdated"></span>
+          <button class="btn btn--sm btn--ghost" id="gradesClassesBtn" type="button">
+            <i class="bi bi-eye" aria-hidden="true"></i> Show / hide
+          </button>
+          <button class="btn btn--sm btn--ghost" id="gradesScaleBtn" type="button">
+            <i class="bi bi-sliders" aria-hidden="true"></i> Scale
+          </button>
+          <button class="btn btn--sm" id="gradesRefreshBtn" type="button">
+            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Refresh
+          </button>
+        </div>
+        <div id="gradesBody"></div>
+      </section>
+
       <!-- ═══════════════════════ RECURRING PAGE ═════════════════════════ -->
       <section id="recurringPage" class="page" aria-label="Recurring tasks">
         <div class="info-banner">
@@ -307,6 +339,45 @@
               </div>
             </div>
             <div class="settings-body" id="linkBody"></div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-header">
+              <div>
+                <div class="settings-section-title">Schoology</div>
+                <div class="settings-section-sub">
+                  Grades for the Grades page. The key is saved to your account only — a linked account cannot see it or your grades.
+                </div>
+              </div>
+            </div>
+            <div class="settings-body">
+              <div class="settings-row settings-row--col">
+                <div>
+                  <div class="settings-label">API key</div>
+                  <div class="settings-hint">
+                    Make one at your district's Schoology site under <code>/api</code>
+                    (e.g. <code>yourdistrict.schoology.com/api</code>), signed in as yourself.
+                  </div>
+                </div>
+                <div class="field-grid" style="width:100%">
+                  <input class="text-input text-input--sm" id="setSgyKey" type="text" aria-label="Schoology consumer key"
+                         placeholder="Consumer key" autocomplete="off" spellcheck="false" />
+                  <input class="text-input text-input--sm" id="setSgySecret" type="password" aria-label="Schoology consumer secret"
+                         placeholder="Consumer secret" autocomplete="new-password" spellcheck="false" />
+                </div>
+                <div class="row-wrap">
+                  <button class="btn btn--sm btn--primary" id="sgyConnectBtn" type="button">
+                    <i class="bi bi-plug" aria-hidden="true"></i> Save &amp; connect
+                  </button>
+                  <button class="btn btn--sm btn--ghost" id="sgyDisconnectBtn" type="button" hidden>Disconnect</button>
+                  <button class="btn btn--sm btn--ghost" id="sgyDiagBtn" type="button" hidden
+                          title="Copies how your grades are laid out (classes, periods, counts) with no scores">
+                    <i class="bi bi-clipboard" aria-hidden="true"></i> Copy diagnostics
+                  </button>
+                </div>
+                <div class="settings-hint" id="sgyStatus" role="status">Not connected.</div>
+              </div>
+            </div>
           </div>
 
           <div class="settings-section">
@@ -520,6 +591,9 @@
       </button>
       <button class="bottom-nav-btn" data-page="homework" type="button">
         <i class="bi bi-journal-text" aria-hidden="true"></i><span>Homework</span>
+      </button>
+      <button class="bottom-nav-btn" data-page="grades" type="button">
+        <i class="bi bi-mortarboard" aria-hidden="true"></i><span>Grades</span>
       </button>
       <button class="bottom-nav-btn" data-page="recurring" type="button">
         <i class="bi bi-arrow-repeat" aria-hidden="true"></i><span>Recurring</span>
