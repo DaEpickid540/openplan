@@ -27,8 +27,9 @@ const USERS = 'openplan-users';
 const ENDPOINT = 'https://openplan-schoology.openplan.workers.dev/grades';
 
 // Classes read at once. Each is a separate Worker call making three or four
-// Schoology requests, and Schoology allows 50 per 5 seconds.
-const CONCURRENCY = 3;
+// Schoology requests, and Schoology allows 50 per 5 seconds; three at a time
+// was seen drawing 429s.
+const CONCURRENCY = 2;
 
 const DEFAULT_PREFS = {
   scale: { ...DEFAULT_SCALE },
@@ -140,11 +141,18 @@ export function setPrefs(patch) {
 
 export function getData() { return data; }
 
-/** Hidden classes are off the page, out of the GPA, and not even fetched.
- *  Past classes start hidden; anything else only when the user hides it. */
+/** Classes that start hidden: past ones (recovered from grade history) and
+ *  ones whose term is not running today (next semester's sections). A term
+ *  class shows itself once its term starts — `current` is worked out from
+ *  Schoology's grading period dates on every refresh. */
+export function hiddenByDefault(section) {
+  return !!section.archived || section.current === false;
+}
+
+/** Hidden classes are off the page, out of the GPA, and not even fetched. */
 export function isHidden(section) {
   if (prefs.hidden.includes(section.id)) return true;
-  return !!section.archived && !prefs.shown.includes(section.id);
+  return hiddenByDefault(section) && !prefs.shown.includes(section.id);
 }
 
 /** Hides or shows a class. Showing one that was never fetched needs a
@@ -153,7 +161,7 @@ export function setHidden(section, hide) {
   const hidden = new Set(prefs.hidden);
   const shown = new Set(prefs.shown);
   if (hide) { hidden.add(section.id); shown.delete(section.id); }
-  else { hidden.delete(section.id); if (section.archived) shown.add(section.id); }
+  else { hidden.delete(section.id); if (hiddenByDefault(section)) shown.add(section.id); }
   setPrefs({ hidden: [...hidden], shown: [...shown] });
 }
 export function isLoading() { return loading; }
@@ -198,7 +206,7 @@ export async function refresh() {
     // so each keeps its own error and the page shows what did load.
     const read = await pool(toRead, CONCURRENCY, async (s) => {
       try {
-        const r = await call('/section', { userId: index.user.id, sectionId: s.id });
+        const r = await call('/section', { userId: index.user.id, sectionId: s.id, gradeSectionId: s.gradeSectionId });
         return { ...s, ...r };
       } catch (err) {
         return { ...s, categories: [], final: {}, items: [], periods: [], source: 'error', error: err.message };

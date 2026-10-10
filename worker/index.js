@@ -15,8 +15,7 @@
 // There are no secrets to set.
 
 import { listSections, readSection } from './schoology.js';
-
-const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+import { verifyFirebaseToken } from './firebase-auth.js';
 
 export default {
   async fetch(req, env) {
@@ -45,13 +44,14 @@ export default {
     try {
       if (route === 'sections') return json(await listSections({ key, secret }), 200, cors);
 
-      // Both ids go into Schoology URL paths, so they must be plain numbers.
+      // These ids go into Schoology URL paths, so they must be plain numbers.
       const userId = String(body.userId ?? '');
       const sectionId = String(body.sectionId ?? '');
-      if (!/^\d+$/.test(userId) || !/^\d+$/.test(sectionId)) {
-        return json({ error: 'userId and sectionId must be numeric.' }, 400, cors);
+      const gradeSectionId = body.gradeSectionId == null ? null : String(body.gradeSectionId);
+      if (!/^\d+$/.test(userId) || !/^\d+$/.test(sectionId) || (gradeSectionId && !/^\d+$/.test(gradeSectionId))) {
+        return json({ error: 'userId, sectionId and gradeSectionId must be numeric.' }, 400, cors);
       }
-      return json(await readSection({ key, secret }, { userId, sectionId }), 200, cors);
+      return json(await readSection({ key, secret }, { userId, sectionId, gradeSectionId }), 200, cors);
     } catch (err) {
       return json({ error: err.message || 'Schoology request failed.' }, 502, cors);
     }
@@ -81,53 +81,4 @@ function json(body, status, headers) {
     // Grades are private and change; nothing between here and the page should keep a copy.
     headers: { ...headers, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
-}
-
-function b64urlDecode(s) {
-  const pad = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4);
-  return Uint8Array.from(atob(pad), c => c.charCodeAt(0));
-}
-
-// ── Firebase ID token verification ───────────────────────────────────────────
-
-let jwksCache = { keys: null, until: 0 };
-
-async function signingKeys() {
-  if (jwksCache.keys && Date.now() < jwksCache.until) return jwksCache.keys;
-  const res = await fetch(JWKS_URL);
-  if (!res.ok) throw new Error('could not fetch Google signing keys');
-  const { keys } = await res.json();
-  const maxAge = Number(/max-age=(\d+)/.exec(res.headers.get('Cache-Control') || '')?.[1]) || 3600;
-  jwksCache = { keys, until: Date.now() + maxAge * 1000 };
-  return keys;
-}
-
-/** Verifies a Firebase Auth ID token the way the Admin SDK does: RS256 against
- *  Google's published keys, then audience, issuer, expiry and subject. */
-async function verifyFirebaseToken(token, projectId) {
-  if (!projectId) throw new Error('FIREBASE_PROJECT is not set');
-  const parts = token.split('.');
-  if (parts.length !== 3) throw new Error('missing token');
-
-  const decoder = new TextDecoder();
-  const header = JSON.parse(decoder.decode(b64urlDecode(parts[0])));
-  const payload = JSON.parse(decoder.decode(b64urlDecode(parts[1])));
-  if (header.alg !== 'RS256') throw new Error('bad algorithm');
-
-  const jwk = (await signingKeys()).find(k => k.kid === header.kid);
-  if (!jwk) throw new Error('unknown signing key');
-  const key = await crypto.subtle.importKey(
-    'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
-  const ok = await crypto.subtle.verify(
-    'RSASSA-PKCS1-v1_5', key, b64urlDecode(parts[2]),
-    new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
-  if (!ok) throw new Error('bad signature');
-
-  const now = Math.floor(Date.now() / 1000);
-  if (payload.aud !== projectId) throw new Error('wrong audience');
-  if (payload.iss !== `https://securetoken.google.com/${projectId}`) throw new Error('wrong issuer');
-  if (!(payload.exp > now)) throw new Error('expired');
-  if (!(payload.iat <= now + 60)) throw new Error('issued in the future');
-  if (!payload.sub) throw new Error('no subject');
-  return payload;
 }

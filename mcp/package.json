@@ -1,0 +1,21 @@
+{
+  "name": "openplan-mcp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.149.0"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.2.3",
+    "@modelcontextprotocol/sdk": "1.30.0",
+    "@modelcontextprotocol/server": "2.0.0",
+    "agents": "0.27.0",
+    "zod": "4.6.5"
+  },
+  "description": "OpenPlan MCP server: a Cloudflare Worker that lets Claude read and edit the planner and read Schoology grades."
+}

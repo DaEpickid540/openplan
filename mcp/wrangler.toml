@@ -1,0 +1,33 @@
+# The OpenPlan MCP server. Deploy from this folder:  npx wrangler deploy
+# Connector URL for Claude:  https://openplan-mcp.openplan.workers.dev/mcp
+# No secrets: each connected account's Firebase session lives inside its
+# OAuth grant, encrypted by workers-oauth-provider.
+name = "openplan-mcp"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+# nodejs_compat: AsyncLocalStorage, which the MCP handler uses to carry the
+# auth context. global_fetch_strictly_public: client ID metadata documents are
+# fetched from URLs a client names, and must never reach a private address.
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+
+# OAuth clients, grants and tokens (workers-oauth-provider), plus the
+# short-lived connect handles (connect.js).
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "ae90a1ddd29c44679ca3f98285f56c07"
+
+# The Schoology Worker, called per class so each read gets its own
+# subrequest allowance.
+[[services]]
+binding = "SCHOOLOGY"
+service = "openplan-schoology"
+
+[vars]
+FIREBASE_PROJECT = "personal-suite-ca587"
+# The public Firebase web API key (the same one in public/js/firebase.js):
+# identifies the project for the token exchange; not a secret.
+FIREBASE_API_KEY = "AIzaSyAtRLYEN30W1eL4EwiRGN4x_oOzI-HlJZQ"
+TIMEZONE = "America/New_York"
+CONNECT_URL = "https://openplan.web.app/connect"
+CONNECT_ORIGINS = "https://openplan.web.app,https://openplan.firebaseapp.com,http://localhost:5173"
+ALLOWED_REDIRECT_HOSTS = "claude.ai,claude.com"
