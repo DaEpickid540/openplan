@@ -51,7 +51,8 @@ async function oauthHeader(method, href, cred) {
 async function sgy(cred, pathOrUrl) {
   if (--cred.budget < 0) throw new Error('Too many Schoology requests for one call.');
   let href = pathOrUrl.startsWith('http') ? pathOrUrl : `${API}${pathOrUrl}`;
-  for (let hop = 0; hop < 4; hop++) {
+  let retries = 0;
+  for (let hop = 0; hop < 8; hop++) {
     const res = await fetch(href, {
       headers: { Authorization: await oauthHeader('GET', href, cred), Accept: 'application/json' },
       redirect: 'manual',
@@ -61,12 +62,18 @@ async function sgy(cred, pathOrUrl) {
       cred.budget--;
       continue;
     }
+    // Visible in `wrangler tail`. Path and status only: the query holds ids,
+    // never credentials (those are in the Authorization header).
+    if (!res.ok) console.warn(`[schoology] ${res.status} ${new URL(href).pathname}${new URL(href).search}`);
     if (res.status === 401) throw new Error('Schoology rejected the API key (401). Check the key and secret in Settings → Schoology.');
     if (res.status === 403) throw new Error(`Schoology refused ${new URL(href).pathname} (403).`);
     // Schoology allows 50 requests per 5 seconds. A whole schedule read at
-    // once brushes against that, so a 429 waits out the window and goes again.
-    if (res.status === 429 && hop < 3) {
-      await new Promise(r => setTimeout(r, 2000 * (hop + 1)));
+    // once brushes against that, so a 429 waits — as long as Schoology asks,
+    // or a growing backoff — and goes again.
+    if (res.status === 429 && retries < 3) {
+      const asked = Number(res.headers.get('Retry-After'));
+      await new Promise(r => setTimeout(r, Number.isFinite(asked) && asked > 0 ? asked * 1000 : 1500 * 2 ** retries));
+      retries++;
       continue;
     }
     if (res.status === 429) throw new Error('Schoology is rate limiting. Try again in a minute.');
@@ -154,26 +161,70 @@ export async function listSections({ key, secret }) {
   ]);
 
   const listed = arr(sectionsRes.section);
+
+  // Which classes are running today. A student's list holds the whole year —
+  // next semester's sections sit there all autumn with categories set up and
+  // nothing in them — and reading those costs requests against Schoology's
+  // rate limit for nothing. Each section names its grading periods; each
+  // period has dates. Done before anything else spends the budget, and a
+  // section whose periods cannot be read counts as current: better one empty
+  // card than a missing class.
+  const termIds = [...new Set(listed.flatMap(s => arr(s.grading_periods).map(String)))].slice(0, 8);
+  const terms = new Map((await pool(termIds, 4, (id) =>
+    sgy(cred, `/gradingperiods/${id}`).then(p => [id, p], () => [id, null]))).filter(([, p]) => p));
+  const today = new Date().toISOString().slice(0, 10);
+  const isCurrent = (s) => {
+    const dated = arr(s.grading_periods).map(id => terms.get(String(id)))
+      .filter(p => typeof p?.start === 'string' && typeof p?.end === 'string');
+    return !dated.length || dated.some(p => p.start.slice(0, 10) <= today && today <= p.end.slice(0, 10));
+  };
+  console.log(`[terms] ${[...terms].map(([id, p]) => `${id} ${String(p.start).slice(0, 10)}..${String(p.end).slice(0, 10)}`).join(' | ') || 'none readable'}`);
+
   const listedIds = new Set(listed.map(s => String(s.id)));
   const gradedIds = new Set(graded.map(g => String(g.section_id)));
   const unlisted = [...gradedIds].filter(id => !listedIds.has(id));
   const recovered = await pool(unlisted, 4, (id) =>
     sgy(cred, `/sections/${id}`).then(s => ({ ...s, id }), () => ({ id })));
 
+  // Linked sections. A teacher who links their class periods keeps ONE
+  // gradebook, under one of those sections — often not yours. You are listed
+  // in Chemistry A Bell 5; your Chemistry grades sit under Chemistry A Bell 1,
+  // a section you are not listed in. Same course, so that is the match: an
+  // active section in the grades response whose course is one of yours is
+  // that class's gradebook. (Matching on section id alone is how six of seven
+  // classes once read as having no grades.) What is left over and inactive is
+  // a genuinely past class — from elementary school, on a real account.
+  const mineByCourse = new Map();
+  for (const s of listed) {
+    const k = String(s.course_id);
+    // Two sections of one course (rare): prefer the one running now.
+    if (!mineByCourse.has(k) || (isCurrent(s) && !isCurrent(mineByCourse.get(k)))) mineByCourse.set(k, s);
+  }
+  const gradeHome = new Map();   // your section id → the section its grades are kept under
+  const past = [];
+  for (const r of recovered) {
+    const mine = r.course_id != null ? mineByCourse.get(String(r.course_id)) : null;
+    if (mine && Number(r.active) !== 0 && !gradeHome.has(String(mine.id))) gradeHome.set(String(mine.id), String(r.id));
+    else past.push(r);
+  }
+
   const sections = [
     ...listed.map(s => ({ s, archived: false })),
-    ...recovered.map(s => ({ s, archived: true })),
+    ...past.map(s => ({ s, archived: true })),
   ].map(({ s, archived }) => ({
     id: String(s.id),
     course: s.course_title || 'Course',
     section: s.section_title || '',
     archived,
+    // Recovered (past) classes are not current by definition.
+    current: !archived && isCurrent(s),
+    ...(gradeHome.has(String(s.id)) ? { gradeSectionId: gradeHome.get(String(s.id)) } : {}),
   }));
 
   return {
     user: { id: String(userId), name: me.name_display || [me.name_first, me.name_last].filter(Boolean).join(' ') },
     sections,
-    meta: { listedSections: listed.length, gradeSections: gradedIds.size, recovered: unlisted.length },
+    meta: { listedSections: listed.length, gradeSections: gradedIds.size, linked: gradeHome.size, past: past.length, terms: terms.size },
   };
 }
 
@@ -181,16 +232,25 @@ export async function listSections({ key, secret }) {
  *  item — graded ones from the gradebook, ungraded ones from the assignment
  *  list, which are the ones a 4.0 is actually decided on.
  *
- *  Grades are asked for per class (?section_id=) rather than taken from the
- *  bulk call, which was seen returning one class out of seven. If that comes
- *  back empty too, the section gradebook is tried. `source` says which
- *  answered, for diagnostics. */
-export async function readSection({ key, secret }, { userId, sectionId }) {
+ *  Grades are read from `gradeSectionId`, the linked section the teacher's
+ *  gradebook lives in, when listSections found one; otherwise from the class's
+ *  own section. `source` is 'user' when Schoology returned grades and 'none'
+ *  when it answered without any (a club, or a class with nothing graded yet).
+ *  The section gradebook endpoint (/sections/{id}/grades) is no use here: it
+ *  is for teachers and answers 403 to a student's key. */
+export async function readSection({ key, secret }, { userId, sectionId, gradeSectionId }) {
   const cred = { key, secret, budget: BUDGET };
   const id = String(sectionId);
+  // The linked gradebook section when there is one (see listSections): grades
+  // and their categories live there, assignments are listed on your own.
+  const home = String(gradeSectionId || sectionId);
 
   const [userGrades, catsRes, assignments] = await Promise.all([
-    sgy(cred, `/users/${userId}/grades?section_id=${id}`).catch(() => ({})),
+    // Not caught: a request that failed (a 429 that outlasted its retries, a
+    // 5xx) must fail this class visibly, never pass for "no grades".
+    sgy(cred, `/users/${userId}/grades?section_id=${home}`),
+    // Your own section's categories: a linked class shares its category ids
+    // with the gradebook section, and that section answers 403 to a student.
     sgy(cred, `/sections/${id}/grading_categories`).catch(() => ({})),
     fetchAssignments(cred, id),
   ]);
@@ -217,7 +277,10 @@ export async function readSection({ key, secret }, { userId, sectionId }) {
   });
 
   let source = 'none';
-  const g = arr(userGrades.section).find(s => String(s.section_id) === id);
+  // The filtered call answers with the gradebook's own section id, which for a
+  // linked class is not the one asked about; a single answer is this class's.
+  const answered = arr(userGrades.section);
+  const g = answered.find(s => [id, home].includes(String(s.section_id))) ?? (answered.length === 1 ? answered[0] : undefined);
   if (g && (arr(g.period).length || arr(g.final_grade).length)) {
     source = 'user';
     for (const p of arr(g.period)) {
@@ -230,21 +293,6 @@ export async function readSection({ key, secret }, { userId, sectionId }) {
       if (!pid) continue;
       final[pid] = num(f.grade);
       notePeriod(pid, f.period_title);
-    }
-  } else {
-    // The section gradebook. Its grades carry no period, so each takes its
-    // assignment's period below; its final grades are per enrollment, and a
-    // student's view holds only their own.
-    const sg = await sgy(cred, `/sections/${id}/grades`).catch(() => null);
-    const grades = arr(sg?.grades?.grade);
-    if (grades.length || arr(sg?.final_grade).length) {
-      source = 'section';
-      for (const p of arr(sg.period)) notePeriod(periodKey(p.period_id), p.period_title);
-      for (const a of grades) items.set(String(a.assignment_id), gradedItem(a, null));
-      for (const p of arr(arr(sg.final_grade)[0]?.period)) {
-        const pid = periodKey(p.period_id);
-        if (pid) { final[pid] = num(p.grade); notePeriod(pid, p.period_title); }
-      }
     }
   }
 
@@ -287,6 +335,20 @@ export async function readSection({ key, secret }, { userId, sectionId }) {
       });
     }
   }
+
+  // Titles for graded work the assignment list did not cover. On a linked
+  // class that list is often empty or partial — and tests (assessments) and
+  // external tools are never in it — yet each item answers when asked for by
+  // id on your own section. Asked a few at a time and capped, because each is
+  // a request against Schoology's rate limit; one that fails keeps no title.
+  const untitled = [...items.values()].filter(i => !i.title).slice(0, 24);
+  await pool(untitled, 3, async (item) => {
+    const a = await sgy(cred, `/sections/${id}/assignments/${item.id}`).catch(() => null);
+    if (!a?.title) return;
+    item.title = a.title;
+    if (!item.due && typeof a.due === 'string' && /^\d{4}-\d{2}-\d{2}/.test(a.due)) item.due = a.due.slice(0, 10);
+    if (!item.url) item.url = a.web_url || null;
+  });
 
   return {
     id,

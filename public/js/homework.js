@@ -9,50 +9,19 @@
 import * as store from './store.js';
 import { esc, el, toast, showModal, closeModal, confirmDialog } from './ui.js';
 import {
-  todayKey, addDays, daysBetween, longLabel, monthDayLabel, relativeLabel,
-  formatMinutes, isValidKey,
+  todayKey, daysBetween, longLabel, monthDayLabel, relativeLabel, formatMinutes,
 } from './dates.js';
+import { planSessions as planWorkSessions } from './sessions.js';
 
 let filter = 'open';   // open | all | done
 let query = '';
 
 // ── Session planning ─────────────────────────────────────────────────────────
 
-/** Splits an assignment into evenly spaced work sessions between today and its
- *  due date. Returns [{ date, minutes, title }].
- *
- *  Two rules do the real work here: sessions never land after the due date, and
- *  a plan is spread across the days that are LEFT, not the days it would ideally
- *  take. Adding an assignment the night before it is due should produce one
- *  session tonight, not four sessions in the past. */
+/** The session planner lives in sessions.js so the MCP server can share it;
+ *  here it defaults to this planner's settings and today. */
 export function planSessions(assignment, settings = store.getSettings()) {
-  const start = todayKey();
-  const due = isValidKey(assignment.due) ? assignment.due : null;
-  const total = Math.max(5, Number(assignment.estMin) || settings.defaultSessionMin);
-  const chunk = Math.max(5, Number(settings.defaultSessionMin) || 30);
-
-  // No due date, or one already past: it is all happening today.
-  if (!due || due <= start) {
-    return [{ date: start, minutes: total, title: assignment.title }];
-  }
-
-  const span = daysBetween(start, due) + 1;             // today … due, inclusive
-  const wanted = Math.max(1, Math.ceil(total / chunk));
-  const count = Math.min(wanted, span);
-  const per = Math.max(5, Math.round((total / count) / 5) * 5);
-
-  return Array.from({ length: count }, (_, i) => {
-    // Evenly spaced, first session today: an early start beats a tidy schedule
-    // that begins on Thursday for something due Friday.
-    const offset = count === 1 ? 0 : Math.round((i * (span - 1)) / (count - 1));
-    return {
-      date: addDays(start, offset),
-      minutes: per,
-      title: count === 1 ? assignment.title : `${assignment.title} (${i + 1}/${count})`,
-      course: assignment.course,
-      priority: assignment.priority,
-    };
-  });
+  return planWorkSessions(assignment, settings);
 }
 
 function applyPlan(assignment) {

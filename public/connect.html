@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Connect OpenPlan to Claude</title>
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+  <link rel="stylesheet" href="css/app.css" />
+  <script src="js/theme-preload.js"></script>
+  <style>
+    .connect-who { font-weight: 600; color: var(--text); }
+    .connect-list { text-align: left; margin: 14px 0 18px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .connect-list li { display: flex; gap: 10px; align-items: flex-start; font-size: 0.8rem; color: var(--text-2); line-height: 1.45; }
+    .connect-list i { color: var(--accent-text); margin-top: 1px; }
+    .connect-list li.no i { color: var(--text-3); }
+    .connect-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .connect-account { font-size: 0.72rem; color: var(--text-3); margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <!-- The OAuth consent step for the OpenPlan MCP connector. Claude sends you
+       here (via the MCP server's /authorize, which leaves a one-time handle in
+       the URL fragment); you are usually signed in already, so it is one
+       click. See mcp/src/connect.js for the other half. -->
+  <div class="auth-gate">
+    <div class="auth-card" id="card">
+      <div class="auth-brand">
+        <span class="logo-dot" aria-hidden="true"></span>
+        <span class="auth-brand-name">OpenPlan</span>
+      </div>
+      <h1 class="auth-title" id="title">Connect to Claude</h1>
+      <p class="auth-sub" id="sub">Checking this request…</p>
+      <div id="body"></div>
+      <p class="auth-error" id="error" hidden></p>
+    </div>
+  </div>
+  <script type="module" src="js/connect.js"></script>
+</body>
+</html>

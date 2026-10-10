@@ -6,3 +6,6 @@ firebase-debug.log
 # OS / editor cruft
 .DS_Store
 Thumbs.db
+
+# Local secrets for testing (Schoology API key). Never committed.
+.env

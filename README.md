@@ -120,9 +120,21 @@ correcting for it.
 
 **Show / hide** hides any class (the eye on each card does the same, with
 Undo). A hidden class is off the page, out of the GPA, and not fetched at all.
-Schoology's grade history reaches back years, and any class from it that is
-not in this year's enrolment is listed under *Past classes*, hidden until
-switched on. Without that, a refresh brought back classes from first grade.
+Two kinds of class start hidden:
+
+- **Past classes.** Schoology's grade history reaches back years, and any
+  class from it that is not in this year's enrolment is listed as past.
+  Without that, a refresh brought back classes from first grade.
+- **Other terms.** The enrolment holds the whole year, and next semester's
+  sections sit in it all autumn with nothing in them. Each section names its
+  grading periods and each period has dates, so a section whose periods are
+  not running today is listed under *Other terms*. It shows itself when its
+  term starts.
+
+Either can be switched on.
+
+A class Schoology holds no grades for (a club, or nothing graded yet) is
+labelled **No grades in Schoology**.
 
 **Upcoming** (beside *By class*) lists everything posted and not graded yet
 across every visible class, grouped by due date, each with what it needs to
@@ -225,19 +237,32 @@ public/
   js/auth.js          the sign-in gate and the signed-in chrome
   js/sync.js          the Firestore mirror and the merge policy
   js/link.js          invite codes, joining, and membership
-  js/homework.js      assignments and the session planner
+  js/homework.js      assignments and the Homework page
+  js/sessions.js      the session planner (pure; shared with the MCP server)
   js/grades.js        the Grades page, class detail and what-ifs
   js/gradecalc.js     grade arithmetic: categories, drops, needed scores, GPA
+  js/grade-model.js   a class's period, headline grade and cushion (shared with MCP)
   js/schoology.js     saved credentials, fetching, the grades cache and prefs
   js/rules.js         the Recurring page and its editor
   js/settings.js      preferences, export/import
   js/theme-preload.js brightness → colour maths, applied before first paint
   js/theme.js         theme controls
   js/app.js           navigation, render loop, shortcuts
+  connect.html        consent page for the Claude connector
+  js/connect.js       its script
 worker/
-  index.js            Cloudflare Worker: token check, CORS, the /grades route
+  index.js            Cloudflare Worker: token check, CORS, the /grades routes
   schoology.js        OAuth 1.0a signing and the normalised grades document
+  firebase-auth.js    Firebase ID token verification (shared with mcp/)
   wrangler.toml       its config (no secrets)
+mcp/
+  src/index.js        the MCP Worker: OAuth server around /mcp
+  src/connect.js      the authorisation step (/authorize, /connect/*)
+  src/tools.js        the MCP tools
+  src/planner.js      planner reads and item-level writes (no deletes)
+  src/grades.js       grades via the Schoology Worker, summarised like the page
+  src/firestore.js    Firebase session and Firestore REST, as the user
+  test/               npm test — a real MCP client against the real server
 ```
 
 Pages expose `render()`; the store notifies `app.js` on any change and it
@@ -411,16 +436,33 @@ and reading a class properly costs three or four.
 
 Schoology's API is uneven in ways this has to absorb:
 
-- The bulk `/users/{id}/grades` call was seen returning one class out of
-  seven. Grades are therefore asked for per class (`?section_id=`). When that
-  is empty too, the section gradebook (`/sections/{id}/grades`) is tried, and
-  each class records which source answered.
-- The same grading period is `p1163711` in the grades API and `1163711` on
-  assignments. Everything is keyed by the bare number. Before that was
-  normalised, no ungraded assignment matched any period, and every class
-  without grades looked empty.
-- Schoology allows 50 requests per 5 seconds, so a 429 waits and retries
-  rather than failing the class.
+- **Linked sections: grades filed under a section you are not in.** A teacher
+  who links their class periods keeps one gradebook, under one of those
+  sections. A student is listed in their own period (Chemistry A Bell 5) while
+  the grades sit under another (Chemistry A Bell 1). Matching grades to classes
+  by section id therefore found one class of seven on a real account, the one
+  whose gradebook happened to be its own section. `listSections` matches by
+  course instead: an active section in the grades response whose course is one
+  of yours is that class's gradebook (`gradeSectionId`). Categories and titles
+  still come from your own section, because the gradebook section answers 403
+  to a student, and its category ids are shared.
+- **Titles of graded work** are looked up one item at a time on your own
+  section. The section's assignment list is empty or partial for a linked
+  class, and never includes tests (assessments) or external tools. A few
+  external-tool grades answer 400 and stay "Graded item"; their scores still
+  count.
+- **The section gradebook is not a way round it.** `/sections/{id}/grades` is a
+  teacher endpoint and answers 403 to a student's key, so it is not called.
+- **A failed grades request fails its class visibly.** It is never swallowed
+  into "no grades". That swallowing hid the 403s and made the linked-section
+  problem look like Schoology returning nothing.
+- **Rate limits.** Schoology allows 50 requests per 5 seconds. Classes are read
+  two at a time, and a 429 waits (as long as `Retry-After` asks, or a growing
+  backoff) and retries rather than failing the class.
+- **Same period, two names.** The same grading period is `p1163711` in the
+  grades API and `1163711` on assignments. Everything is keyed by the bare
+  number. Before that was normalised, no ungraded assignment matched any
+  period, and every class without grades looked empty.
 
 One class failing does not fail the rest. It is listed in the warning above
 the classes, and **Settings → Schoology → Copy diagnostics** copies the layout
@@ -457,6 +499,82 @@ There are no secrets to set. If the deployed URL changes, update `ENDPOINT` in
 `ALLOWED_ORIGINS` in `wrangler.toml`, add it and redeploy. Otherwise the
 browser hides the Worker's answers and the page can only say it could not
 reach it.
+
+## Claude connector (MCP)
+
+`mcp/` is a remote MCP server, so Claude can work with the planner on
+claude.ai, the desktop app and the phone. It is a Cloudflare Worker at
+`https://openplan-mcp.openplan.workers.dev/mcp`.
+
+**Adding it:** in Claude, open **Settings → Connectors → Add custom
+connector** and paste that URL. Claude opens `openplan.web.app/connect`, which
+shows who is asking and where access will go; press **Allow**. Connectors added
+on the web also appear in the mobile app.
+
+| Reads | Writes |
+| --- | --- |
+| `get_schedule`: days with tasks in board order, routines, holidays, overdue work and the tray | `add_task`, `update_task` (edit, move, tick off) |
+| `list_homework`, `list_recurring` | `set_recurring_done` |
+| `get_grades`: every class against the A line, closest first | `add_homework` (spread, one day, or no sessions), `update_homework` |
+| `get_upcoming_work`: ungraded Schoology work, what each needs, whether it is planned | `plan_schoology_assignment`: the Plan button, as a tool |
+
+**There is no delete.** A bad call can mislabel or move something, never remove
+it. The one field the connector ever clears is a routine tick, when un-ticking.
+Replanning a Schoology item that is already on the board would mean deleting
+its sessions, so that tool refuses and says to do it in the app.
+
+**How it acts as you.** There is no admin key. `personal-suite-ca587` is shared,
+and an admin credential would walk past every app's rules. Instead:
+
+1. On **Allow**, the connect page sends the server this account's Firebase
+   refresh token.
+2. The server checks that the refresh token is live and belongs to the account
+   that signed the accompanying ID token.
+3. It stores the token inside the OAuth grant, which workers-oauth-provider
+   encrypts with a key derived from the issued token.
+
+Tools then call Firestore's REST API with that account's ID token, so the same
+rules that guard the browser guard Claude.
+
+**Writes look like another device's.** Each change is one field per item
+(`planner.tasks.<id>`), holding a canonical JSON string, under an update mask
+naming only those fields. That is exactly how `sync.js` writes, so open tabs
+rebase on top of it and lose nothing.
+
+**Only Claude can connect.** `/authorize` refuses any request whose redirect is
+not on claude.ai or claude.com. Without that check, a link made to look like
+"connect OpenPlan" could hand the planner to anyone. The one-time handle that
+links the consent page to the request travels in the URL fragment, so it never
+reaches a server log.
+
+**Details:**
+
+- **Today** is computed in `TIMEZONE` (America/New_York). Workers run in UTC,
+  and a planner that thinks tomorrow starts at 8pm is worse than none.
+- **Grades** are read through the Schoology Worker over a service binding, one
+  call per class, and cached for ten minutes per account. They are summarised
+  by the same `grade-model.js` the page uses, so Claude and the page agree.
+  Past and other-term classes are skipped. Classes Schoology holds no grades
+  for come back as `noGradesInSchoology`, so Claude asks instead of guessing.
+- **Hidden classes and your scale** are page settings stored per browser, so
+  the connector cannot see them. `get_grades` takes `a_cutoff` (default 90),
+  and Claude can be told which classes to ignore.
+- **Revoking access:** remove the connector in Claude. Signing out of Google
+  everywhere also kills the stored refresh token, and the tools then say to
+  reconnect.
+
+**Deploying:**
+
+```bash
+cd mcp
+npm install
+npm test
+npx wrangler deploy
+```
+
+The KV namespace in `wrangler.toml` (`OAUTH_KV`) holds OAuth clients, grants
+and tokens. It was made once with `wrangler kv namespace create OAUTH_KV`.
+There are no secrets to set.
 
 ### Settings migrations
 

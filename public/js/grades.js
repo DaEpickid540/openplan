@@ -12,6 +12,8 @@
 import * as store from './store.js';
 import * as sgy from './schoology.js';
 import * as calc from './gradecalc.js';
+import * as model from './grade-model.js';
+import { hasPeriod, upcoming, needText, fmtPct, fmtNum } from './grade-model.js';
 import { esc, el, toast, showModal, closeModal, confirmDialog } from './ui.js';
 import { todayKey, toKey, addDays, daysBetween, relativeLabel, monthDayLabel, longLabel, formatMinutes } from './dates.js';
 import { planSessions } from './homework.js';
@@ -29,32 +31,8 @@ function pickedPeriod(data) {
   return p && data.periods.some(x => x.id === p) ? p : null;
 }
 
-/** A class's own current period: the one holding its most recently graded
- *  work, else the last one Schoology gives it a final grade in, else the one
- *  most of its posted work is filed under (a class with nothing graded yet).
- *
- *  Per class, not one for the whole page: Schoology files a semester class, a
- *  quarter class and a full-year class under different periods, and a single
- *  page-wide period shows only the classes that happen to share it — which
- *  is how every class but one came up empty. Ties (and items Schoology sends
- *  without a timestamp) go to the period listed later. */
 function latestPeriod(section, data) {
-  const order = new Map(data.periods.map((p, n) => [p.id, n]));
-  let best = null, bestKey = [-1, -1];
-  for (const i of section.items) {
-    if (!i.graded || !i.periodId) continue;
-    const key = [i.ts || 0, order.get(i.periodId) ?? -1];
-    if (key[0] > bestKey[0] || (key[0] === bestKey[0] && key[1] > bestKey[1])) { best = i.periodId; bestKey = key; }
-  }
-  if (best) return best;
-  const finals = data.periods.map(p => p.id).filter(id => section.final?.[id] != null && id !== 'final');
-  if (finals.length) return finals[finals.length - 1];
-
-  const counts = new Map();
-  for (const i of section.items) if (i.periodId) counts.set(i.periodId, (counts.get(i.periodId) || 0) + 1);
-  let top = null;
-  for (const [id, n] of counts) if (!top || n > counts.get(top)) top = id;
-  return top ?? (section.final?.final != null ? 'final' : null);
+  return model.latestPeriod(section, data.periods);
 }
 
 function periodFor(section, data) {
@@ -65,38 +43,12 @@ function periodTitle(data, id) {
   return data.periods.find(p => p.id === id)?.title || '';
 }
 
-function hasPeriod(section, periodId) {
-  if (!periodId) return false;
-  return section.final?.[periodId] != null
-    || section.items.some(i => i.graded && i.periodId === periodId);
-}
-
-/** Everything the page shows about one class in one period. */
 function summarise(section, periodId) {
-  const prefs = sgy.getPrefs();
-  const model = calc.sectionPercent(section, periodId);
-  const official = section.final?.[periodId] ?? null;
-  const percent = official ?? model;
-  // Calibrate only when the model is close: a big gap means Schoology is doing
-  // something this model does not (period weighting, a manual override), and
-  // shifting what-ifs by a gap that size would be inventing numbers.
-  const offset = official != null && model != null && Math.abs(official - model) <= 5 ? official - model : 0;
-  const letter = calc.letterFor(percent, prefs.scale, prefs.round);
-  const cushion = calc.cushion(percent, prefs.scale, prefs.round);
-  const excluded = prefs.excluded.includes(section.id);
-  return { section, period: periodId, model, official, percent, offset, letter, cushion, excluded };
+  return model.summarise(section, periodId, sgy.getPrefs());
 }
 
-/** The score cutoff the model must hit for the displayed grade to be an A. */
 function modelTarget(sum) {
-  const prefs = sgy.getPrefs();
-  return (prefs.round ? prefs.scale.A - 0.5 : prefs.scale.A) - sum.offset;
-}
-
-function upcoming(section, periodId) {
-  return section.items
-    .filter(i => !i.graded && (!i.periodId || i.periodId === periodId))
-    .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+  return model.modelTarget(sum, sgy.getPrefs());
 }
 
 /** The next ungraded item that carries real risk, for the class card. */
@@ -107,23 +59,11 @@ function nextRisk(sum) {
   return { item: next, need: calc.neededScore(sum.section, sum.period, next.id, modelTarget(sum)) };
 }
 
-function fmtPct(p, digits = 1) { return p == null ? '—' : `${p.toFixed(digits)}%`; }
-function fmtNum(n) { return n == null ? '—' : String(Math.round(n * 100) / 100); }
-
 function cushionBadge(c) {
   if (c == null) return '<span class="badge badge--neutral">No grade yet</span>';
   if (c < 0) return `<span class="badge badge--danger">${Math.abs(c).toFixed(1)} below A</span>`;
   if (c < 2) return `<span class="badge badge--warning">+${c.toFixed(1)} over A</span>`;
   return `<span class="badge badge--success">+${c.toFixed(1)} over A</span>`;
-}
-
-function needText(need, item) {
-  switch (need.status) {
-    case 'safe': return 'Safe even with a zero';
-    case 'reachable': return `Need ${fmtNum(need.need)}/${fmtNum(item.max)} (${Math.round(100 * need.need / item.max)}%) to keep an A`;
-    case 'out-of-reach': return `A full score only reaches ${fmtPct(need.atFull)} — not enough alone`;
-    default: return '';
-  }
 }
 
 /** Classes below the A line in the period showing, for the nav badge. */
@@ -242,8 +182,9 @@ function hideWithUndo(section) {
 
 // ── Class manager ────────────────────────────────────────────────────────────
 
-/** Every class Schoology knows about, with a switch each. Current classes
- *  first; past ones (recovered from grade history, hidden by default) below. */
+/** Every class Schoology knows about, with a switch each: this term's first,
+ *  then other terms' (next semester, hidden until it starts), then past ones
+ *  (recovered from grade history, hidden by default). */
 function openClassManager() {
   const data = sgy.getData();
   if (!data) return;
@@ -265,7 +206,8 @@ function openClassManager() {
     </label>`;
 
   const byName = (a, b) => a.course.localeCompare(b.course);
-  const current = data.sections.filter(s => !s.archived).sort(byName);
+  const current = data.sections.filter(s => !s.archived && s.current !== false).sort(byName);
+  const otherTerms = data.sections.filter(s => !s.archived && s.current === false).sort(byName);
   const past = data.sections.filter(s => s.archived).sort(byName);
 
   const box = showModal({
@@ -274,9 +216,17 @@ function openClassManager() {
     body: `
       <div class="modal-body">
         <div>
-          <div class="section-label">This year <span class="count-badge">${current.length}</span></div>
+          <div class="section-label">This term <span class="count-badge">${current.length}</span></div>
           <div class="grade-manage">${current.map(row).join('')}</div>
         </div>
+        ${otherTerms.length ? `
+        <div>
+          <div class="section-label">Other terms <span class="count-badge">${otherTerms.length}</span></div>
+          <p class="small-text muted-text" style="margin-bottom:6px">
+            Not running today, going by Schoology's grading period dates. Each one shows itself when its term starts.
+          </p>
+          <div class="grade-manage">${otherTerms.map(row).join('')}</div>
+        </div>` : ''}
         ${past.length ? `
         <div>
           <div class="section-label">Past classes <span class="count-badge">${past.length}</span></div>
@@ -382,7 +332,12 @@ function card(x, periodLabel) {
   const risk = x.excluded ? null : nextRisk(x);
   const graded = s.items.filter(i => i.graded && i.periodId === x.period).length;
 
-  const meta = [cushionBadge(x.cushion)];
+  // Schoology answered for this class but holds no grades for it. Said on the
+  // card, so it is not read as the page failing.
+  const noSchoologyGrades = s.source === 'none' && x.percent == null;
+  const meta = [noSchoologyGrades
+    ? '<span class="badge badge--neutral" title="Schoology returned no grades for this class: nothing graded yet, or it is graded somewhere else.">No grades in Schoology</span>'
+    : cushionBadge(x.cushion)];
   if (x.excluded) meta.push('<span class="badge badge--neutral">Not in GPA</span>');
   if (risk) {
     meta.push(`<span class="grade-next"><i class="bi bi-flag" aria-hidden="true"></i>
