@@ -259,7 +259,7 @@ mcp/
   src/index.js        the MCP Worker: OAuth server around /mcp
   src/connect.js      the authorisation step (/authorize, /connect/*)
   src/tools.js        the MCP tools
-  src/planner.js      planner reads and item-level writes (no deletes)
+  src/planner.js      planner reads and item-level writes, deletes included
   src/grades.js       grades via the Schoology Worker, summarised like the page
   src/firestore.js    Firebase session and Firestore REST, as the user
   test/               npm test — a real MCP client against the real server
@@ -513,15 +513,25 @@ on the web also appear in the mobile app.
 
 | Reads | Writes |
 | --- | --- |
-| `get_schedule`: days with tasks in board order, routines, holidays, overdue work and the tray | `add_task`, `update_task` (edit, move, tick off) |
-| `list_homework`, `list_recurring` | `set_recurring_done` |
-| `get_grades`: every class against the A line, closest first | `add_homework` (spread, one day, or no sessions), `update_homework` |
+| `get_schedule`: days with tasks in board order, routines, holidays, overdue work and the tray | `add_task`, `update_task` (edit, move, tick off), `move_tasks` (several at once, or everything overdue), `delete_task`, `clear_completed` |
+| `list_recurring`: each routine in plain English, its cadence fields and next dates | `add_recurring`, `update_recurring` (edit, pause, resume), `delete_recurring` |
+| | `set_recurring_done`, `skip_routine_day`, `edit_routine_day` (one day only) |
+| `list_homework` | `add_homework` (spread, one day, or no sessions), `update_homework`, `replan_homework`, `delete_homework` |
+| `get_grades`: every class against the A line, closest first | |
 | `get_upcoming_work`: ungraded Schoology work, what each needs, whether it is planned | `plan_schoology_assignment`: the Plan button, as a tool |
+| `get_settings`, `export_planner` | `update_settings` |
 
-**There is no delete.** A bad call can mislabel or move something, never remove
-it. The one field the connector ever clears is a routine tick, when un-ticking.
-Replanning a Schoology item that is already on the board would mean deleting
-its sessions, so that tool refuses and says to do it in the app.
+**Recurring tasks** take every cadence the repeating-task editor does: daily,
+chosen weekdays every N weeks, every N days, a day of the month every N months,
+and the nth (or last) weekday of the month. They are stored as rules, exactly
+as `store.addRule` writes them, so the board computes their days the same way.
+
+**Deletes ask first.** `delete_task`, `delete_homework`, `delete_recurring`,
+`replan_homework` and `clear_completed` are marked `destructiveHint`, and the
+server's instructions tell Claude to say what will go and get a yes. Each one
+removes only the items it names, plus what the app would remove with them (a
+homework's sessions, a routine's ticks). Importing a file and "Delete
+everything" stay in the app: one wrong call would cost the whole planner.
 
 **How it acts as you.** There is no admin key. `personal-suite-ca587` is shared,
 and an admin credential would walk past every app's rules. Instead:

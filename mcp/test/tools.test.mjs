@@ -144,17 +144,20 @@ async function connect(env, uid = 'u1') {
 
 // ── Tests ────────────────────────────────────────────────────────────────────
 
-test('lists the tools, and none of them deletes', async () => {
+test('lists the tools, and every one that removes something says so', async () => {
   const { env } = setup();
   const { client } = await connect(env);
   const { tools } = await client.listTools();
   const names = tools.map(t => t.name).sort();
-  assert.deepEqual(names, ['add_homework', 'add_task', 'get_grades', 'get_schedule', 'get_upcoming_work',
-    'list_homework', 'list_recurring', 'plan_schoology_assignment', 'set_recurring_done', 'update_homework', 'update_task']);
-  assert.ok(!names.some(n => /delete|remove|clear/.test(n)));
+  assert.deepEqual(names, ['add_homework', 'add_recurring', 'add_task', 'clear_completed', 'delete_homework',
+    'delete_recurring', 'delete_task', 'edit_routine_day', 'export_planner', 'get_grades', 'get_schedule',
+    'get_settings', 'get_upcoming_work', 'list_homework', 'list_recurring', 'move_tasks', 'plan_schoology_assignment',
+    'replan_homework', 'set_recurring_done', 'skip_routine_day', 'update_homework', 'update_recurring',
+    'update_settings', 'update_task']);
+  const destructive = ['clear_completed', 'delete_homework', 'delete_recurring', 'delete_task', 'replan_homework'];
   for (const t of tools) {
-    if (/^(get|list)_/.test(t.name)) assert.equal(t.annotations.readOnlyHint, true, `${t.name} is read-only`);
-    else assert.equal(t.annotations.destructiveHint, false, `${t.name} is not destructive`);
+    if (/^(get|list|export)_/.test(t.name)) assert.equal(t.annotations.readOnlyHint, true, `${t.name} is read-only`);
+    else assert.equal(t.annotations.destructiveHint, destructive.includes(t.name), `${t.name} destructiveHint`);
   }
 });
 
@@ -207,8 +210,152 @@ test('set_recurring_done ticks one day, and un-ticking clears only that field', 
   assert.equal(cloud.ruleState[`r_read|${today}`], '"done"');
   await call('set_recurring_done', { id: `r_read|${today}`, done: false });
   assert.equal(cloud.ruleState[`r_read|${today}`], undefined);
-  // The only field this connector ever removes is a routine tick.
-  assert.ok(writes.filter(w => w.value === null).every(w => w.section === 'ruleState'));
+  assert.deepEqual(writes.map(w => w.key), [`r_read|${today}`, `r_read|${today}`], 'nothing else touched');
+});
+
+test('add_recurring creates a rule shaped like the app\'s, for each cadence', async () => {
+  const { env, cloud, writes } = setup();
+  const { call } = await connect(env);
+
+  const gym = await call('add_recurring', { title: 'Gym', freq: 'weekly', days: ['Mon', 'wednesday', 5], minutes: 60, course: 'PE' });
+  assert.equal(writes.length, 1);
+  assert.equal(gym.added.rule, 'Mon, Wed, Fri');
+  assert.equal(gym.added.next.length, 3);
+  const stored = JSON.parse(cloud.rules[gym.added.id]);
+  assert.match(stored.id, /^r_[0-9a-z]+$/);
+  assert.deepEqual(Object.keys(stored).sort(), ['active', 'course', 'createdAt', 'dayOfMonth', 'days', 'end', 'freq', 'id',
+    'interval', 'minutes', 'monthEvery', 'notes', 'nth', 'nthDow', 'priority', 'start', 'title', 'weekEvery'], 'store.addRule\'s fields');
+  assert.deepEqual(stored.days, [1, 3, 5]);
+  assert.equal(stored.start, today, 'dated, so it can count from somewhere');
+
+  const cases = [
+    [{ freq: 'weekly', days: ['Tue'], week_every: 2 }, 'Every other Tuesday'],
+    [{ freq: 'interval', interval: 3 }, 'Every 3 days'],
+    [{ freq: 'monthly', day_of_month: 15, month_every: 3 }, 'Every quarter on the 15th'],
+    [{ freq: 'nth', nth: -1, weekday: 'Friday' }, 'The last Friday of every month'],
+    [{ freq: 'daily' }, 'Every day'],
+  ];
+  for (const [fields, said] of cases) {
+    const r = await call('add_recurring', { title: 'x', ...fields });
+    assert.equal(r.added.rule, said);
+  }
+  const interval = Object.values(cloud.rules).map(JSON.parse).find(r => r.freq === 'interval');
+  const sched = await call('get_schedule', { days: 7 });
+  const hits = sched.days.filter(d => (d.routines || []).some(r => r.id.startsWith(interval.id))).map(d => d.date);
+  assert.deepEqual(hits, [today, addDays(today, 3), addDays(today, 6)], 'and it shows on the board');
+
+  const future = await call('add_recurring', { title: 'Summer reading', freq: 'daily', start: addDays(today, 40) });
+  assert.equal(future.added.next[0], addDays(today, 40), 'a future rule lists dates from its start');
+
+  assert.match((await call('add_recurring', { title: 'x', freq: 'weekly', days: ['Funday'] })).error, /not a weekday/);
+  assert.match((await call('add_recurring', { title: 'x', freq: 'daily', start: today, end: addDays(today, -1) })).error, /end is before start/);
+});
+
+test('update_recurring edits, pauses and resumes; delete_recurring takes its ticks too', async () => {
+  const { env, cloud } = setup();
+  const { call } = await connect(env);
+  const u = await call('update_recurring', { id: 'r_read', freq: 'weekly', days: ['Sat', 'Sun'], title: 'Read 30 min', minutes: 30 });
+  assert.equal(u.updated.rule, 'Weekends');
+  assert.equal(JSON.parse(cloud.rules.r_read).title, 'Read 30 min');
+  const paused = await call('update_recurring', { id: 'r_read', active: false });
+  assert.equal(paused.updated.active, false);
+  assert.deepEqual(paused.updated.next, []);
+  const list = await call('list_recurring');
+  assert.equal(list.routines[0].active, false);
+  assert.deepEqual(list.routines[0].days, ['Sunday', 'Saturday']);
+  await call('update_recurring', { id: 'r_read', active: true, freq: 'daily' });
+
+  await call('set_recurring_done', { id: `r_read|${today}` });
+  await call('skip_routine_day', { id: `r_read|${addDays(today, 1)}` });
+  const d = await call('delete_recurring', { id: 'r_read' });
+  assert.equal(d.deleted.title, 'Read 30 min');
+  assert.equal(cloud.rules.r_read, undefined);
+  assert.deepEqual(Object.keys(cloud.ruleState), [], 'no ticks left for a later rule to inherit');
+  assert.match((await call('update_recurring', { id: 'r_read', title: 'x' })).error, /No recurring rule/);
+});
+
+test('skip_routine_day and edit_routine_day change one day only', async () => {
+  const { env, cloud } = setup();
+  const { call } = await connect(env);
+  const tomorrow = addDays(today, 1);
+  await call('skip_routine_day', { id: `r_read|${today}` });
+  let s = await call('get_schedule', { days: 2 });
+  assert.equal(s.days[0].routines, undefined, 'gone today');
+  assert.equal(s.days[1].routines.length, 1, 'still there tomorrow');
+  await call('skip_routine_day', { id: `r_read|${today}`, skip: false });
+  s = await call('get_schedule', { days: 1 });
+  assert.equal(s.days[0].routines.length, 1, 'and back');
+  assert.match((await call('skip_routine_day', { id: `r_read|${today}`, skip: false })).error, /not skipped/);
+
+  await call('set_recurring_done', { id: `r_read|${tomorrow}` });
+  const e = await call('edit_routine_day', { id: `r_read|${tomorrow}`, title: 'Read on the bus', date: addDays(today, 2) });
+  const task = JSON.parse(cloud.tasks[e.task.id]);
+  assert.equal(task.title, 'Read on the bus');
+  assert.equal(task.date, addDays(today, 2));
+  assert.equal(task.minutes, 20, 'the rule\'s fields carry over');
+  assert.equal(task.done, true, 'and so does the tick');
+  assert.equal(cloud.ruleState[`r_read|${tomorrow}`], '"skip"');
+  assert.match((await call('edit_routine_day', { id: `r_read|${tomorrow}`, title: 'again' })).error, /already moved/);
+  assert.equal(JSON.parse(cloud.rules.r_read).title, 'Read 20 min', 'the rule itself is untouched');
+});
+
+test('delete_task, move_tasks and clear_completed', async () => {
+  const { env, cloud } = setup();
+  const { call } = await connect(env);
+  const m = await call('move_tasks', { overdue: true });
+  assert.deepEqual(m.moved.map(t => t.id), ['t_old']);
+  const old = JSON.parse(cloud.tasks.t_old);
+  assert.equal(old.date, today);
+  assert.equal(old.order, 2, 'after today\'s two');
+  await call('move_tasks', { ids: ['t_today', 't_tray'], date: addDays(today, 5) });
+  assert.deepEqual(['t_today', 't_tray'].map(id => JSON.parse(cloud.tasks[id])).map(t => [t.date, t.order]),
+    [[addDays(today, 5), 0], [addDays(today, 5), 1]]);
+
+  const d = await call('delete_task', { id: 't_today' });
+  assert.equal(d.deleted.title, 'Email Mr. Ruiz');
+  assert.equal(cloud.tasks.t_today, undefined);
+  assert.match((await call('delete_task', { id: `r_read|${today}` })).error, /skip_routine_day/);
+
+  await call('update_task', { id: 't_tray', done: true });
+  await call('update_task', { id: 't_s2', done: true });
+  const c = await call('clear_completed', { before: addDays(today, 3) });
+  assert.equal(c.cleared, 1, 'only the one dated before');
+  assert.equal(cloud.tasks.t_s2, undefined);
+  assert.ok(cloud.tasks.t_tray);
+  assert.equal((await call('clear_completed')).cleared, 1);
+});
+
+test('replan_homework replaces the sessions; delete_homework takes them with it', async () => {
+  const { env, cloud } = setup();
+  const { call } = await connect(env);
+  const r = await call('replan_homework', { id: 'a_essay', plan: 'day', day: addDays(today, 1), estimate_minutes: 50 });
+  assert.equal(r.removedSessions, 2);
+  assert.deepEqual(r.sessions, [{ date: addDays(today, 1), minutes: 50 }]);
+  const sessions = Object.values(cloud.tasks).map(JSON.parse).filter(t => t.assignmentId === 'a_essay');
+  assert.equal(sessions.length, 1);
+  assert.equal(JSON.parse(cloud.assignments.a_essay).estMin, 50);
+
+  const d = await call('delete_homework', { id: 'a_essay' });
+  assert.equal(d.sessionsDeleted, 1);
+  assert.equal(cloud.assignments.a_essay, undefined);
+  assert.ok(!Object.values(cloud.tasks).map(JSON.parse).some(t => t.assignmentId === 'a_essay'), 'no orphaned sessions');
+});
+
+test('settings read and write, and export holds everything', async () => {
+  const { env, cloud } = setup();
+  const { call } = await connect(env);
+  assert.equal((await call('get_settings')).defaultSessionMin, 30);
+  const s = await call('update_settings', { week_start: 'monday', default_session_minutes: 45, show_holidays: false });
+  assert.deepEqual([s.weekStart, s.defaultSessionMin, s.showHolidays, s.carryOver], [1, 45, false, true]);
+  assert.equal(cloud.settings.weekStart, '1');
+  assert.equal(cloud.settings.defaultSessionMin, '45');
+  const r = await call('add_homework', { title: 'Problem set', due: addDays(today, 6), estimate_minutes: 90 });
+  assert.ok(r.sessions.every(x => x.minutes === 45), 'the planner uses the new session length');
+
+  const e = await call('export_planner');
+  assert.equal(e.tasks.length, 5 + r.sessions.length);
+  assert.equal(e.rules[0].id, 'r_read');
+  assert.ok(e.exportedAt);
 });
 
 test('add_homework spreads sessions from today to the due date', async () => {
@@ -271,7 +418,7 @@ test('plan_schoology_assignment plans once, then refuses to replan', async () =>
   assert.equal(a.schoologyId, 'u1');
 
   const again = await call('plan_schoology_assignment', { item: 'u1' });
-  assert.match(again.error, /already on the board/);
+  assert.match(again.error, /already on the board.*replan_homework/);
   const after = await call('get_upcoming_work');
   assert.match(after.upcoming.find(u => u.id === 'u1').onBoard, /0\/4 sessions done/);
 });

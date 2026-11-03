@@ -64,8 +64,9 @@ function renderConsent(user) {
   $('body').innerHTML = `
     <ul class="connect-list">
       <li><i class="bi bi-eye" aria-hidden="true"></i><span>See your week, homework, routines and Schoology grades</span></li>
-      <li><i class="bi bi-pencil" aria-hidden="true"></i><span>Add and edit tasks and homework, tick things off, and plan Schoology work onto your board</span></li>
-      <li class="no"><i class="bi bi-shield-check" aria-hidden="true"></i><span>It cannot delete anything</span></li>
+      <li><i class="bi bi-pencil" aria-hidden="true"></i><span>Add and edit tasks, homework and repeating tasks, tick things off, change settings, and plan Schoology work onto your board</span></li>
+      <li><i class="bi bi-trash" aria-hidden="true"></i><span>Delete tasks, homework and repeating tasks, after asking you first</span></li>
+      <li class="no"><i class="bi bi-shield-check" aria-hidden="true"></i><span>It cannot import over or erase your whole planner</span></li>
     </ul>
     <div class="connect-actions">
       <button class="btn btn--ghost" id="deny" type="button">Cancel</button>
