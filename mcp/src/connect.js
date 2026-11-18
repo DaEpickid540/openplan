@@ -16,7 +16,8 @@
 // workers-oauth-provider encrypts with a key derived from the issued token:
 // it never sits in KV readable on its own.
 //
-// Only Claude may connect. The redirect target must be claude.ai or claude.com,
+// Only Claude and ChatGPT may connect. The redirect target must be on
+// ALLOWED_REDIRECT_HOSTS (claude.ai, claude.com, chatgpt.com),
 // so a link made to look like "connect OpenPlan" cannot send your planner's
 // keys anywhere else.
 
@@ -88,7 +89,7 @@ export async function handleConnect(request, env) {
       return page('Cannot connect', `This connection request is not valid: ${err.message || err}`);
     }
     if (!list(env.ALLOWED_REDIRECT_HOSTS).includes(consent.redirectHost)) {
-      return page('Cannot connect', `OpenPlan only connects to Claude. This request would send access to ${consent.redirectHost}.`, 403);
+      return page('Cannot connect', `OpenPlan only connects to Claude or ChatGPT. This request would send access to ${consent.redirectHost}.`, 403);
     }
     const h = newHandle();
     await env.OAUTH_KV.put(handleKey(h), JSON.stringify({
@@ -109,7 +110,7 @@ export async function handleConnect(request, env) {
       const h = url.searchParams.get('h');
       if (!/^[0-9a-f]{48}$/.test(String(h || ''))) return json({ error: 'Bad link.' }, 400, headers);
       const raw = await env.OAUTH_KV.get(handleKey(h));
-      if (!raw) return json({ error: 'This connection request has expired. Start again from Claude.' }, 410, headers);
+      if (!raw) return json({ error: 'This connection request has expired. Start again from the app you were connecting.' }, 410, headers);
       const rec = JSON.parse(raw);
       return json({ clientName: rec.clientName, clientDomain: rec.clientDomain, redirectHost: rec.redirectHost }, 200, headers);
     }
@@ -132,7 +133,7 @@ export async function handleConnect(request, env) {
       if (owner !== claims.sub) return json({ error: 'Sign-in tokens did not match. Reload and try again.' }, 401, headers);
 
       const rec = await takeHandle(env, body.h);
-      if (!rec) return json({ error: 'This connection request has expired. Start again from Claude.' }, 410, headers);
+      if (!rec) return json({ error: 'This connection request has expired. Start again from the app you were connecting.' }, 410, headers);
 
       const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
         request: rec.authReq,
@@ -159,7 +160,7 @@ export async function handleConnect(request, env) {
   }
 
   if (url.pathname === '/' && request.method === 'GET') {
-    return page('OpenPlan MCP', 'This is the OpenPlan connector for Claude. Add this server\'s /mcp URL as a custom connector in Claude to use it.', 200);
+    return page('OpenPlan MCP', 'This is the OpenPlan connector for Claude and ChatGPT. Add this server\'s /mcp URL as a custom connector to use it.', 200);
   }
   return new Response('Not found', { status: 404 });
 }

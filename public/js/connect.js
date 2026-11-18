@@ -57,7 +57,15 @@ function renderSignIn() {
   });
 }
 
+// Which assistant the request came from, by where access is being sent.
+function appName(host) {
+  if (/(^|\.)chatgpt\.com$/.test(host || '')) return 'ChatGPT';
+  if (/(^|\.)claude\.(ai|com)$/.test(host || '')) return 'Claude';
+  return host || 'the app';
+}
+
 function renderConsent(user) {
+  $('title').textContent = `Connect to ${appName(request.redirectHost)}`;
   const who = request.clientDomain || request.clientName;
   $('sub').innerHTML = `<span class="connect-who">${esc(who)}</span> wants to use your OpenPlan.
     Access goes to <strong>${esc(request.redirectHost)}</strong>.`;
@@ -81,7 +89,7 @@ function renderConsent(user) {
     try {
       const idToken = await user.getIdToken(true);
       const { redirectTo } = await post('/connect/complete', { h: handle, idToken, refreshToken: user.refreshToken });
-      $('sub').textContent = 'Connected. Taking you back to Claude…';
+      $('sub').textContent = `Connected. Taking you back to ${appName(request.redirectHost)}…`;
       $('body').innerHTML = '';
       location.assign(redirectTo);
     } catch (err) {
@@ -103,7 +111,7 @@ function renderConsent(user) {
 
 async function start() {
   if (!/^[0-9a-f]{48}$/.test(handle || '')) {
-    fail('This page is opened by Claude when you connect OpenPlan. Start from Claude: Settings → Connectors.');
+    fail('This page opens when you connect OpenPlan from Claude (Settings → Connectors) or ChatGPT (Settings → Apps & Connectors).');
     return;
   }
   try {

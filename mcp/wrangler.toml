@@ -30,4 +30,5 @@ FIREBASE_API_KEY = "AIzaSyAtRLYEN30W1eL4EwiRGN4x_oOzI-HlJZQ"
 TIMEZONE = "America/New_York"
 CONNECT_URL = "https://openplan.web.app/connect"
 CONNECT_ORIGINS = "https://openplan.web.app,https://openplan.firebaseapp.com,http://localhost:5173"
-ALLOWED_REDIRECT_HOSTS = "claude.ai,claude.com"
+# ChatGPT (developer-mode connectors) returns to chatgpt.com/connector_platform_oauth_redirect.
+ALLOWED_REDIRECT_HOSTS = "claude.ai,claude.com,chatgpt.com"

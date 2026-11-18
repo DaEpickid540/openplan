@@ -248,7 +248,7 @@ public/
   js/theme-preload.js brightness → colour maths, applied before first paint
   js/theme.js         theme controls
   js/app.js           navigation, render loop, shortcuts
-  connect.html        consent page for the Claude connector
+  connect.html        consent page for the Claude/ChatGPT connector
   js/connect.js       its script
 worker/
   index.js            Cloudflare Worker: token check, CORS, the /grades routes
@@ -511,6 +511,14 @@ connector** and paste that URL. Claude opens `openplan.web.app/connect`, which
 shows who is asking and where access will go; press **Allow**. Connectors added
 on the web also appear in the mobile app.
 
+**In ChatGPT** (Plus/Pro/Business, on the web): open **Settings → Apps &
+Connectors → Advanced settings** and turn on **Developer mode**. Then
+**Settings → Apps & Connectors → Create**: name it OpenPlan, paste the same
+`/mcp` URL, choose **OAuth** for authentication, tick the trust box and
+**Create**. ChatGPT opens the same connect page; sign in with your own OpenPlan
+account and **Allow**. In a chat, pick it from **+ → Developer mode**. ChatGPT
+asks before running any tool that writes.
+
 | Reads | Writes |
 | --- | --- |
 | `get_schedule`: days with tasks in board order, routines, holidays, overdue work and the tray | `add_task`, `update_task` (edit, move, tick off), `move_tasks` (several at once, or everything overdue), `delete_task`, `clear_completed` |
@@ -551,8 +559,8 @@ rules that guard the browser guard Claude.
 naming only those fields. That is exactly how `sync.js` writes, so open tabs
 rebase on top of it and lose nothing.
 
-**Only Claude can connect.** `/authorize` refuses any request whose redirect is
-not on claude.ai or claude.com. Without that check, a link made to look like
+**Only Claude and ChatGPT can connect.** `/authorize` refuses any request whose
+redirect is not on claude.ai, claude.com or chatgpt.com (`ALLOWED_REDIRECT_HOSTS`). Without that check, a link made to look like
 "connect OpenPlan" could hand the planner to anyone. The one-time handle that
 links the consent page to the request travels in the URL fragment, so it never
 reaches a server log.
@@ -569,7 +577,7 @@ reaches a server log.
 - **Hidden classes and your scale** are page settings stored per browser, so
   the connector cannot see them. `get_grades` takes `a_cutoff` (default 90),
   and Claude can be told which classes to ignore.
-- **Revoking access:** remove the connector in Claude. Signing out of Google
+- **Revoking access:** remove the connector in Claude or ChatGPT. Signing out of Google
   everywhere also kills the stored refresh token, and the tools then say to
   reconnect.
 
