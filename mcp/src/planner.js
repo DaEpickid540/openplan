@@ -39,10 +39,25 @@ function checkDate(key, label = 'date') {
 
 const PRIORITIES = ['low', 'normal', 'high'];
 
+/** store.spanOf / store.taskEnd: a multi-day task stores how many days it
+ *  covers, and shows on each of them. */
+function spanOf(t) {
+  return Math.max(1, Math.floor(Number(t?.span) || 1));
+}
+export function taskEnd(t) {
+  if (!t?.date) return null;
+  const n = spanOf(t);
+  return n > 1 ? addDays(t.date, n - 1) : t.date;
+}
+function covers(t, dateKey) {
+  return !!t.date && t.date <= dateKey && dateKey <= taskEnd(t);
+}
+
 // ── Reading ──────────────────────────────────────────────────────────────────
 
 /** A task as Claude sees it: the fields that matter, nothing internal. */
-function taskView(t) {
+function taskView(t, groups = []) {
+  const group = t.groupId ? groups.find(g => g.id === t.groupId) : null;
   return {
     id: t.id,
     title: t.title,
@@ -52,6 +67,8 @@ function taskView(t) {
     ...(t.course ? { course: t.course } : {}),
     ...(t.notes ? { notes: t.notes } : {}),
     ...(t.assignmentId ? { homeworkId: t.assignmentId } : {}),
+    ...(spanOf(t) > 1 ? { days: spanOf(t), startDate: t.date, endDate: taskEnd(t) } : {}),
+    ...(group ? { group: group.name } : {}),
   };
 }
 
@@ -81,14 +98,15 @@ function occurrencesOn(state, dateKey) {
 export function schedule(state, start, days, today) {
   checkDate(start, 'start_date');
   const settings = settingsOf(state);
+  const groups = Array.isArray(settings.taskGroups) ? settings.taskGroups : [];
   const out = { today, days: [] };
   for (let i = 0; i < days; i++) {
     const date = addDays(start, i);
     const holiday = settings.showHolidays ? holidayOn(date) : null;
     const tasks = state.tasks
-      .filter(t => t.date === date)
+      .filter(t => covers(t, date))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-      .map(taskView);
+      .map(t => taskView(t, groups));
     const routines = occurrencesOn(state, date);
     out.days.push({
       date,
@@ -100,10 +118,10 @@ export function schedule(state, start, days, today) {
   }
   const end = addDays(start, days - 1);
   if (start <= today && today <= end) {
-    out.overdue = state.tasks.filter(t => t.date && !t.done && t.date < today)
+    out.overdue = state.tasks.filter(t => t.date && !t.done && taskEnd(t) < today)
       .sort((a, b) => a.date.localeCompare(b.date))
-      .map(t => ({ ...taskView(t), date: t.date }));
-    out.unscheduled = state.tasks.filter(t => !t.date && !t.done).map(taskView);
+      .map(t => ({ ...taskView(t, groups), date: t.date }));
+    out.unscheduled = state.tasks.filter(t => !t.date && !t.done).map(t => taskView(t, groups));
   }
   return out;
 }

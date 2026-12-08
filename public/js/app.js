@@ -181,6 +181,30 @@ function initSyncStatus() {
   });
 }
 
+/** Repaints when the date changes under an open tab.
+ *
+ *  Every page reads today when it renders, but nothing used to render at
+ *  midnight, so a tab left open overnight kept yesterday highlighted until you
+ *  happened to edit something. Checked on a timer and whenever the tab comes
+ *  back (a phone resuming it, a laptop waking up), rather than with one
+ *  setTimeout aimed at midnight: timers drift or stall across sleep. */
+function initDayRollover() {
+  let shown = todayKey();
+  const check = () => {
+    const now = todayKey();
+    if (now === shown) return;
+    const prev = shown;
+    shown = now;
+    week.onDayChange(prev, now);
+    month.onDayChange(prev, now);
+    renderCurrent();
+  };
+  setInterval(check, 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  window.addEventListener('focus', check);
+  window.addEventListener('pageshow', check);
+}
+
 /** Shortcuts. Every one of them is skipped while a field has focus, so typing
  *  "new week plan" into a day column does not fire N, W and P. */
 function initShortcuts() {
@@ -263,6 +287,7 @@ function boot() {
   rules.initRecurringPage();
   settings.initSettingsPage();
   initShortcuts();
+  initDayRollover();
 
   store.subscribe(renderCurrent);
   sgy.subscribe(renderCurrent);

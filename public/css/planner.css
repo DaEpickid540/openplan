@@ -381,8 +381,169 @@
   background: var(--bg-inset);
   transition: border-color var(--tr), background var(--tr);
 }
-.tray-inner.day-col--dragover { border-color: var(--accent-text); background: var(--accent-bg); }
+.tray-inner.day-col--dragover,
+.tray-inner.zone--over { border-color: var(--accent-text); background: var(--accent-bg); }
 .tray-inner .task { width: 220px; max-width: 100%; background: var(--bg-card); }
+
+/* ── DRAGGING ────────────────────────────────────────────────── */
+/* A row is picked up by a press-and-move (mouse) or a press-and-hold (touch),
+   so its text must not get selected and iOS must not open its callout. */
+.task {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The copy that follows the pointer. pointer-events: none lets the drag see
+   the column underneath it rather than itself. */
+.drag-ghost {
+  position: fixed;
+  left: 0; top: 0;
+  z-index: 1000;
+  pointer-events: none;
+  margin: 0;
+  background: var(--bg-card);
+  border-color: var(--accent-border);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  opacity: 0.96;
+  cursor: grabbing;
+}
+.task.dragging { opacity: 0.3; }
+body.board-dragging, body.board-dragging * { cursor: grabbing !important; }
+
+/* Where the row will land. */
+.drop-line {
+  height: 2px;
+  margin: -1px 2px;
+  border-radius: var(--r-full);
+  background: var(--accent-text);
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.day-col:has(.zone--over) { border-color: var(--accent-text); }
+.task-list.zone--over { background: var(--accent-bg); }
+
+/* ── TASK LISTS AND GROUPS ───────────────────────────────────── */
+.day-tasks { gap: 8px; }
+
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: var(--r-sm);
+  transition: background var(--tr);
+}
+/* Groups sit right under the ungrouped rows. The empty space below them still
+   drops into the ungrouped list — drag.js maps anywhere in a column there. */
+.task-list--loose { min-height: 8px; }
+
+.task-group {
+  --group-color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--group-color) 30%, var(--border));
+  border-left: 3px solid var(--group-color);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--group-color) 6%, transparent);
+  padding: 3px 4px 4px;
+  flex-shrink: 0;
+}
+.task-group .task-list { min-height: 4px; }
+
+/* Every group exists in every column, but one with nothing in it on that day
+   only shows in the column a drag is currently over. */
+.task-group--empty { display: none; }
+.drop-host--active .task-group--empty { display: block; opacity: 0.85; }
+.drop-host--active .task-group--empty .task-list { min-height: 26px; }
+
+.task-group-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 2px 3px 4px;
+  background: none;
+  border: 0;
+  color: var(--text-2);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+.task-group-head:hover .task-group-name { color: var(--text); }
+.task-group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-sm); }
+.task-group-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--group-color);
+  flex-shrink: 0;
+}
+.task-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.task-group-count {
+  margin-left: auto;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-3);
+}
+.task-group-count.all-done { color: var(--success-text); }
+
+.task-tag--group {
+  color: var(--text-2);
+  border-color: color-mix(in srgb, var(--group-color) 45%, var(--border));
+}
+.task-tag--group::before {
+  content: '';
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--group-color);
+}
+
+/* ── MULTI-DAY TASKS ─────────────────────────────────────────── */
+/* A task that covers several days shows on each of them. Its rows share a
+   tint, and the side that carries on into the next or previous column loses
+   its rounding, so the pieces read as one bar broken across the board. */
+/* Holiday purple rather than the accent: in themes whose accent is red, an
+   accent tint reads as "urgent", which a long task is not. */
+.task--multi { background: color-mix(in srgb, var(--holiday-bg) 100%, var(--bg-inset)); }
+.task--cont      { border-top-left-radius: 0; border-bottom-left-radius: 0; box-shadow: inset 2px 0 0 var(--holiday-border); }
+.task--continues { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.task-tag--span { color: var(--holiday-text); border-color: var(--holiday-border); }
+
+/* ── GROUP MANAGER ───────────────────────────────────────────── */
+.group-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.group-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--group-color);
+  border-radius: var(--r-sm);
+}
+.group-row .group-name { flex: 1 1 120px; min-width: 0; }
+/* Colours get their own line under the name, so the row's buttons never wrap
+   onto a stray second line in a narrow dialog. */
+.group-swatches { display: flex; gap: 5px; order: 10; flex-basis: 100%; padding-left: 13px; }
+.group-swatch {
+  width: 18px; height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 2px var(--bg-card);
+}
+.group-swatch.active { border-color: var(--text); }
+.group-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.group-count {
+  font-size: 0.68rem;
+  color: var(--text-3);
+  min-width: 2ch;
+  text-align: right;
+}
+.group-add { display: flex; gap: 8px; align-items: center; }
+.group-add .text-input { flex: 1; }
 
 /* ── OVERDUE BANNER ──────────────────────────────────────────── */
 .overdue-banner {

@@ -1,15 +1,18 @@
 // swipe.js — horizontal swipe-to-step, for the week board and the month grid.
 //
-// Touch only. Mouse drags are left alone deliberately: on the board they start
-// an HTML5 task drag, and a pointer-events implementation that treated both the
-// same would make every attempt to move a task to Thursday also change the week.
+// Touch only. Mouse drags are left alone deliberately: on the board they move
+// tasks (drag.js), and treating both the same would make every attempt to move
+// a task to Thursday also change the week. A touch that held a task long enough
+// to pick it up is a task drag too, which is what dragState tells this file.
 //
 // The gesture follows the finger rather than firing on release, because a swipe
 // you cannot see is a swipe you cannot abort. Past the threshold the grid is
 // handed to the caller's step function, which re-renders and plays the existing
 // slide-in; short of it, the grid springs back.
 
-const LOCK_SLOPE   = 1.2;   // horizontal must beat vertical by this much to win
+import { dragState } from './drag.js';
+
+const LOCK_SLOPE   = 1.2;  // horizontal must beat vertical by this much to win
 const AXIS_DEADZONE = 8;    // px of movement before the axis is decided at all
 const MIN_DISTANCE = 56;    // px of travel before a swipe counts
 const MAX_DURATION = 800;   // ms — slower than this is a scroll, not a flick
@@ -68,6 +71,8 @@ export function enableSwipe(frame, { onNext, onPrev }) {
 
   frame.addEventListener('touchmove', (e) => {
     if (!tracking || e.touches.length !== 1) return;
+    // A finger that held a task long enough to pick it up is moving the task.
+    if (dragState.active) { tracking = false; setOffset(0); return; }
     const t = e.touches[0];
     dx = t.clientX - startX;
     const dy = t.clientY - startY;

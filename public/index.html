@@ -162,6 +162,10 @@
             <span class="week-progress-bar"><span class="week-progress-fill" id="weekProgressFill"></span></span>
           </div>
 
+          <button class="btn btn--sm btn--ghost" id="groupsBtn" type="button">
+            <i class="bi bi-collection" aria-hidden="true"></i> Groups
+          </button>
+
           <button class="btn btn--sm btn--ghost" id="clearDoneBtn" type="button">
             <i class="bi bi-eraser" aria-hidden="true"></i> Clear finished
           </button>
@@ -182,7 +186,7 @@
               </div>
               <span class="small-text muted-text">Drag onto a day when you decide.</span>
             </div>
-            <div class="tray-inner" id="trayInner"></div>
+            <div class="tray-inner" id="trayInner" data-zone data-zone-wrap data-keep-group data-day=""></div>
             <div class="row" style="margin-top:10px">
               <button class="btn btn--sm" id="trayAddBtn" type="button">
                 <i class="bi bi-plus-lg" aria-hidden="true"></i> Park something for later
@@ -302,10 +306,6 @@
       <!-- ═══════════════════════ SETTINGS PAGE ══════════════════════════ -->
       <section id="settingsPage" class="page" aria-label="Settings">
 
-        <div class="settings-wrap">
-          <div class="settings-section" data-tab="general">
-            <div class="settings-section-header">
-              <div>
         <div class="settings-tabs" role="tablist" aria-label="Settings sections">
           <button class="settings-tab active" type="button" role="tab" data-tab="general" aria-selected="true">General</button>
           <button class="settings-tab" type="button" role="tab" data-tab="connections" aria-selected="false">Connections</button>
@@ -313,6 +313,10 @@
           <button class="settings-tab" type="button" role="tab" data-tab="data" aria-selected="false">Data</button>
         </div>
 
+        <div class="settings-wrap">
+          <div class="settings-section" data-tab="general">
+            <div class="settings-section-header">
+              <div>
                 <div class="settings-section-title">Account</div>
                 <div class="settings-section-sub">Signed in with Google. Your planner syncs to this account.</div>
               </div>

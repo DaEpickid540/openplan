@@ -10,7 +10,7 @@ import { occurrencesOn } from './recurring.js';
 import { holidayOn } from './holidays.js';
 import { openTaskEditor, openNewTask } from './task-editor.js';
 import { esc, showModal, closeModal } from './ui.js';
-import { parseKey, longLabel, formatMinutes, relativeLabel, DAY_NAMES } from './dates.js';
+import { parseKey, longLabel, formatMinutes, relativeLabel, daysBetween, DAY_NAMES } from './dates.js';
 
 /** Everything on a day, in the order it should be listed: what is due first,
  *  then routine, then the day's own tasks. Shared with the month grid. */
@@ -65,7 +65,7 @@ export function openDaySheet(dateKey) {
         <div class="sheet-row">
           <button class="sheet-row-open" type="button" data-sheet-open="${esc(t.id)}">
             <span class="sheet-row-title${t.done ? ' sheet-row-title--done' : ''}">${esc(t.title)}</span>
-            ${sheetMeta(t)}
+            ${sheetMeta(t, dateKey)}
           </button>
           <button class="task-check" type="button" data-sheet-toggle="${esc(t.id)}"
                   aria-label="${t.done ? 'Mark not done' : 'Mark done'}" aria-pressed="${t.done}">
@@ -111,8 +111,14 @@ function daySubtitle(dateKey) {
   return bits.join(' · ');
 }
 
-function sheetMeta(t) {
+function sheetMeta(t, dateKey) {
   const bits = [];
+  const span = store.spanOf(t);
+  if (span > 1 && t.date) {
+    bits.push(`<span class="task-tag task-tag--span"><i class="bi bi-calendar-range"></i>day ${daysBetween(t.date, dateKey) + 1}/${span}</span>`);
+  }
+  const group = t.groupId && store.getGroups().find(g => g.id === t.groupId);
+  if (group) bits.push(`<span class="task-tag task-tag--group" style="--group-color:${esc(group.color)}">${esc(group.name)}</span>`);
   if (t.course)  bits.push(`<span class="task-tag task-tag--course">${esc(t.course)}</span>`);
   if (t.minutes) bits.push(`<span class="task-tag"><i class="bi bi-clock"></i>${esc(formatMinutes(t.minutes))}</span>`);
   if (t.ruleId)  bits.push(`<span class="task-tag"><i class="bi bi-arrow-repeat"></i>repeats</span>`);

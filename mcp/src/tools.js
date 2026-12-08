@@ -248,7 +248,7 @@ export function buildServer(env, props) {
     const { state, plannerId } = await open(token);
     const ids = [...(args.ids || [])];
     if (args.overdue) {
-      state.tasks.filter(t => t.date && !t.done && t.date < today)
+      state.tasks.filter(t => t.date && !t.done && planner.taskEnd(t) < today)
         .sort((a, b) => a.date.localeCompare(b.date))
         .forEach(t => ids.push(t.id));
     }

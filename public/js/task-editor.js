@@ -16,7 +16,7 @@ import * as store from './store.js';
 import { detachOccurrence } from './recurring.js';
 import { parseQuickAdd } from './quickadd.js';
 import { esc, showModal, closeModal, toast, confirmDialog } from './ui.js';
-import { todayKey, addDays, longLabel, DAY_NAMES, parseKey } from './dates.js';
+import { todayKey, addDays, daysBetween, longLabel, DAY_NAMES, parseKey } from './dates.js';
 
 /** Opens the form for an existing task or recurring occurrence. */
 export function openTaskEditor(task, onDone = () => {}) {
@@ -38,8 +38,15 @@ function dayLabel(date) {
   return `${DAY_NAMES[parseKey(date).getDay()]}, ${longLabel(date)}`;
 }
 
+/** The form shows a multi-day task's last day; the task itself stores a length. */
+function endOf(task) {
+  const span = store.spanOf(task);
+  return task.date && span > 1 ? addDays(task.date, span - 1) : '';
+}
+
 function openForm({ task, isNew, onDone }) {
   const courseList = store.courses();
+  const groups = store.getGroups();
   const isVirtual = !isNew && !!task.virtual;
 
   const box = showModal({
@@ -65,12 +72,30 @@ function openForm({ task, isNew, onDone }) {
             <input id="teDate" class="text-input" type="date" value="${esc(task.date || '')}" />
           </div>
           <div class="field">
+            <label class="field-label" for="teEnd">Ends <span class="muted-text">(multi-day)</span></label>
+            <input id="teEnd" class="text-input" type="date" value="${esc(endOf(task))}"
+                   min="${esc(task.date || '')}" ${task.date ? '' : 'disabled'} />
+          </div>
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
             <label class="field-label" for="tePriority">Priority</label>
             <select id="tePriority" class="select-input">
               <option value="low">Low</option>
               <option value="normal">Normal</option>
               <option value="high">High</option>
             </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="teGroup">Group</label>
+            <select id="teGroup" class="select-input">
+              <option value="">No group</option>
+              ${groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}
+              <option value="__new">+ New group…</option>
+            </select>
+            <input id="teNewGroup" class="text-input" autocomplete="off" placeholder="Group name" hidden
+                   style="margin-top:6px" />
           </div>
         </div>
 
@@ -113,15 +138,37 @@ function openForm({ task, isNew, onDone }) {
 
   const $ = (sel) => box.querySelector(sel);
   $('#tePriority').value = task.priority || 'normal';
+  $('#teGroup').value = groups.some(g => g.id === task.groupId) ? task.groupId : '';
+
+  $('#teGroup').addEventListener('change', () => {
+    const fresh = $('#teGroup').value === '__new';
+    $('#teNewGroup').hidden = !fresh;
+    if (fresh) $('#teNewGroup').focus();
+  });
+
+  // Moving the start day carries the end with it, so a three-day task stays
+  // three days long; with no day at all there is nothing for an end to follow.
+  let lastStart = $('#teDate').value;
+  const setStart = (value) => {
+    const dateEl = $('#teDate'), endEl = $('#teEnd');
+    dateEl.value = value;
+    if (endEl.value && lastStart && value) {
+      endEl.value = addDays(endEl.value, daysBetween(lastStart, value));
+    }
+    if (!value) endEl.value = '';
+    endEl.disabled = !value;
+    endEl.min = value || '';
+    lastStart = value;
+  };
+  $('#teDate').addEventListener('change', () => setStart($('#teDate').value));
 
   box.querySelectorAll('[data-shift]').forEach(btn => {
     btn.addEventListener('click', () => {
       const kind = btn.dataset.shift;
-      const dateEl = $('#teDate');
-      if (kind === 'today')         dateEl.value = todayKey();
-      else if (kind === 'tomorrow') dateEl.value = addDays(todayKey(), 1);
-      else if (kind === '+7')       dateEl.value = addDays(task.date || todayKey(), 7);
-      else                          dateEl.value = '';
+      if (kind === 'today')         setStart(todayKey());
+      else if (kind === 'tomorrow') setStart(addDays(todayKey(), 1));
+      else if (kind === '+7')       setStart(addDays(task.date || todayKey(), 7));
+      else                          setStart('');
     });
   });
 
@@ -149,14 +196,21 @@ function openForm({ task, isNew, onDone }) {
 
   $('#teTitle').addEventListener('blur', absorbShorthand);
 
-  const collect = () => ({
-    title: $('#teTitle').value.trim(),
-    date: $('#teDate').value || null,
-    priority: $('#tePriority').value,
-    course: $('#teCourse').value.trim(),
-    minutes: Number($('#teMinutes').value) || 0,
-    notes: $('#teNotes').value,
-  });
+  const collect = () => {
+    const date = $('#teDate').value || null;
+    const end = $('#teEnd').value;
+    return {
+      title: $('#teTitle').value.trim(),
+      date,
+      // An end on or before the start is just a one-day task.
+      span: date && end && end > date ? daysBetween(date, end) + 1 : 1,
+      priority: $('#tePriority').value,
+      course: $('#teCourse').value.trim(),
+      minutes: Number($('#teMinutes').value) || 0,
+      notes: $('#teNotes').value,
+      groupId: $('#teGroup').value || null,
+    };
+  };
 
   const save = () => {
     absorbShorthand();
@@ -164,6 +218,12 @@ function openForm({ task, isNew, onDone }) {
     // An untitled new task is almost always a stray Enter, so it is a no-op
     // rather than an "Untitled" row someone then has to find and delete.
     if (!fields.title) { $('#teTitle').focus(); return; }
+
+    if (fields.groupId === '__new') {
+      const name = $('#teNewGroup').value.trim();
+      if (!name) { $('#teNewGroup').focus(); return; }
+      fields.groupId = store.addGroup({ name }).id;
+    }
 
     if (isNew) {
       store.addTask(fields);
@@ -183,6 +243,9 @@ function openForm({ task, isNew, onDone }) {
   $('[data-act=cancel]').addEventListener('click', () => closeModal());
 
   $('#teTitle').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); save(); }
+  });
+  $('#teNewGroup').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); save(); }
   });
 
