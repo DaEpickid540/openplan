@@ -292,7 +292,7 @@ function agoLabel(ts) {
   if (min < 60) return `${min} min ago`;
   const h = Math.round(min / 60);
   if (h < 24) return `${h} h ago`;
-  return monthDayLabel(new Date(ts).toISOString().slice(0, 10));
+  return monthDayLabel(toKey(new Date(ts)));
 }
 
 function stats(counted, shown) {

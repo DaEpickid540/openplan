@@ -67,7 +67,7 @@ async function createInvite() {
   await updateDoc(doc(db, COLLECTION, plannerId), { joinable: true, inviteExpires: expires });
   await setDoc(doc(db, CODES, code), { plannerId, owner: user.uid, expiresAt: expires });
 
-  localStorage.setItem('openplan-invite', JSON.stringify({ code, expires }));
+  try { localStorage.setItem('openplan-invite', JSON.stringify({ code, expires })); } catch {}
   render();
 }
 
@@ -82,7 +82,7 @@ async function closeInvite() {
     // anyway once inviteExpires is in the past.
     await deleteDoc(doc(db, CODES, saved.code)).catch(() => {});
   }
-  localStorage.removeItem('openplan-invite');
+  try { localStorage.removeItem('openplan-invite'); } catch {}
   render();
 }
 

@@ -303,9 +303,16 @@
       <section id="settingsPage" class="page" aria-label="Settings">
 
         <div class="settings-wrap">
-          <div class="settings-section">
+          <div class="settings-section" data-tab="general">
             <div class="settings-section-header">
               <div>
+        <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+          <button class="settings-tab active" type="button" role="tab" data-tab="general" aria-selected="true">General</button>
+          <button class="settings-tab" type="button" role="tab" data-tab="connections" aria-selected="false">Connections</button>
+          <button class="settings-tab" type="button" role="tab" data-tab="appearance" aria-selected="false">Appearance</button>
+          <button class="settings-tab" type="button" role="tab" data-tab="data" aria-selected="false">Data</button>
+        </div>
+
                 <div class="settings-section-title">Account</div>
                 <div class="settings-section-sub">Signed in with Google. Your planner syncs to this account.</div>
               </div>
@@ -329,7 +336,7 @@
             </div>
           </div>
 
-          <div class="settings-section">
+          <div class="settings-section" data-tab="connections">
             <div class="settings-section-header">
               <div>
                 <div class="settings-section-title">Devices &amp; accounts</div>
@@ -341,7 +348,7 @@
             <div class="settings-body" id="linkBody"></div>
           </div>
 
-          <div class="settings-section">
+          <div class="settings-section" data-tab="connections">
             <div class="settings-section-header">
               <div>
                 <div class="settings-section-title">Schoology</div>
@@ -392,7 +399,7 @@
             </div>
           </div>
 
-          <div class="settings-section">
+          <div class="settings-section" data-tab="general">
             <div class="settings-section-header">
               <div>
                 <div class="settings-section-title">Planner</div>
@@ -458,88 +465,17 @@
             </div>
           </div>
 
-          <div class="settings-section">
+          <div class="settings-section" data-tab="appearance">
             <div class="settings-section-header">
               <div>
                 <div class="settings-section-title">Appearance</div>
                 <div class="settings-section-sub">Presets set brightness and accent together; either can then be nudged.</div>
               </div>
             </div>
-            <div class="settings-body">
-              <div class="settings-row settings-row--col">
-                <div class="settings-label">Theme preset</div>
-                <div class="theme-preset-grid">
-                  <button class="theme-preset" type="button" data-preset="midnight" aria-pressed="false">
-                    <span class="theme-preset-swatch" style="background:#0d0d0d"><span class="theme-preset-accent" style="background:#e74c3c"></span></span>
-                    <span>Midnight</span>
-                  </button>
-                  <button class="theme-preset" type="button" data-preset="night" aria-pressed="false">
-                    <span class="theme-preset-swatch" style="background:#2e2e2e"><span class="theme-preset-accent" style="background:#e74c3c"></span></span>
-                    <span>Night</span>
-                  </button>
-                  <button class="theme-preset" type="button" data-preset="dusk" aria-pressed="false">
-                    <span class="theme-preset-swatch" style="background:#525252"><span class="theme-preset-accent" style="background:#e67e22"></span></span>
-                    <span>Dusk</span>
-                  </button>
-                  <button class="theme-preset" type="button" data-preset="ash" aria-pressed="false">
-                    <span class="theme-preset-swatch" style="background:#858585"><span class="theme-preset-accent" style="background:#607d8b"></span></span>
-                    <span>Ash</span>
-                  </button>
-                  <button class="theme-preset" type="button" data-preset="moss" aria-pressed="false">
-                    <span class="theme-preset-swatch" style="background:#9e9e9e"><span class="theme-preset-accent" style="background:#27ae60"></span></span>
-                    <span>Moss</span>
-                  </button>
-                  <button class="theme-preset" type="button" data-preset="parchment" aria-pressed="false">
-                    <span class="theme-preset-swatch" style="background:#b8b8b8"><span class="theme-preset-accent" style="background:#e67e22"></span></span>
-                    <span>Parchment</span>
-                  </button>
-                  <button class="theme-preset" type="button" data-preset="snow" aria-pressed="false">
-                    <span class="theme-preset-swatch" style="background:#f2f2f2"><span class="theme-preset-accent" style="background:#2980b9"></span></span>
-                    <span>Snow</span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="settings-row settings-row--col">
-                <div class="brightness-header">
-                  <span class="settings-label">Brightness</span>
-                  <span class="settings-hint" id="brightnessLabel">Dark</span>
-                </div>
-                <div class="brightness-slider-row">
-                  <i class="bi bi-moon-stars" aria-hidden="true"></i>
-                  <input class="brightness-slider" id="brightnessSlider" type="range" min="0" max="100" step="1"
-                         aria-label="Brightness" />
-                  <i class="bi bi-brightness-high" aria-hidden="true"></i>
-                </div>
-              </div>
-
-              <div class="settings-row settings-row--col">
-                <div class="settings-label">Accent colour</div>
-                <div class="color-swatch-row">
-                  <button class="color-swatch" type="button" data-color="crimson"  aria-label="Crimson"  aria-pressed="false"></button>
-                  <button class="color-swatch" type="button" data-color="ocean"    aria-label="Ocean"    aria-pressed="false"></button>
-                  <button class="color-swatch" type="button" data-color="forest"   aria-label="Forest"   aria-pressed="false"></button>
-                  <button class="color-swatch" type="button" data-color="amethyst" aria-label="Amethyst" aria-pressed="false"></button>
-                  <button class="color-swatch" type="button" data-color="sunset"   aria-label="Sunset"   aria-pressed="false"></button>
-                  <button class="color-swatch" type="button" data-color="slate"    aria-label="Slate"    aria-pressed="false"></button>
-                </div>
-              </div>
-
-              <div class="settings-row">
-                <div>
-                  <div class="settings-label">Button size</div>
-                  <div class="settings-hint">Scales every button and its tap target.</div>
-                </div>
-                <div class="btnsize-row">
-                  <button class="btnsize-opt" type="button" data-size="small" aria-pressed="false">Small</button>
-                  <button class="btnsize-opt" type="button" data-size="medium" aria-pressed="false">Medium</button>
-                  <button class="btnsize-opt" type="button" data-size="large" aria-pressed="false">Large</button>
-                </div>
-              </div>
-            </div>
+            <div class="settings-body" id="appearanceSettings"></div>
           </div>
 
-          <div class="settings-section">
+          <div class="settings-section" data-tab="data">
             <div class="settings-section-header">
               <div>
                 <div class="settings-section-title">Your data</div>

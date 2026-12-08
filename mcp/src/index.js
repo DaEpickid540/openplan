@@ -40,6 +40,6 @@ export default new OAuthProvider({
     authorization_servers: [ORIGIN],
     resource_name: 'OpenPlan',
   },
-  accessTokenTTL: 60 * 60,
+  accessTokenTTL: 60 * 60 * 24 * 7,
   refreshTokenTTL: 60 * 60 * 24 * 180,
 });

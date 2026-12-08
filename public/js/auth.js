@@ -29,8 +29,12 @@ function paintUser(user) {
   // and an empty circle reads as a broken app; initials are the fallback that
   // is always available.
   if (user.photoURL) {
-    avatar.innerHTML = `<img src="${user.photoURL}" alt="" referrerpolicy="no-referrer" />`;
-    const img = avatar.querySelector('img');
+    // Built as a node, not a string, so a quote in the URL can't break out of src.
+    const img = document.createElement('img');
+    img.src = user.photoURL;
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    avatar.replaceChildren(img);
     img.addEventListener('error', () => { avatar.textContent = initials(user); });
   } else {
     avatar.textContent = initials(user);
@@ -82,12 +86,13 @@ export function initAuth(onUser) {
     // Cleared either way: the spinner it controls must never outlive the answer.
     document.documentElement.removeAttribute('data-returning');
 
+    // A throw here (storage blocked) would skip onUser and leave the app dead.
     if (user) {
-      localStorage.setItem('openplan-session', '1');
+      try { localStorage.setItem('openplan-session', '1'); } catch {}
       paintUser(user);
       showGate(false);
     } else {
-      localStorage.removeItem('openplan-session');
+      try { localStorage.removeItem('openplan-session'); } catch {}
       showGate(true);
     }
     onUser(user);

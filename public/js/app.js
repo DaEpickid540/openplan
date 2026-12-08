@@ -98,11 +98,12 @@ function applySidebar(state) {
   collapseBtn.setAttribute('aria-expanded', String(state === 'open'));
   collapseBtn.setAttribute('aria-label', state === 'collapsed' ? 'Expand sidebar' : 'Collapse sidebar to icons');
 
-  localStorage.setItem(SIDEBAR_KEY, state);
+  try { localStorage.setItem(SIDEBAR_KEY, state); } catch { /* storage blocked: just don't remember it */ }
 }
 
 function sidebarState() {
-  const saved = localStorage.getItem(SIDEBAR_KEY);
+  let saved = null;
+  try { saved = localStorage.getItem(SIDEBAR_KEY); } catch { /* storage blocked */ }
   return ['open', 'collapsed', 'closed'].includes(saved) ? saved : 'open';
 }
 

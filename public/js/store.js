@@ -116,15 +116,21 @@ function emitError(msg) {
 export function useUser(uid) {
   KEY = uid ? `openplan-data:${uid}` : LEGACY_KEY;
 
-  if (uid && !localStorage.getItem(KEY)) {
-    const legacy = localStorage.getItem(LEGACY_KEY);
-    if (legacy) {
-      localStorage.setItem(KEY, legacy);
-      localStorage.removeItem(LEGACY_KEY);
+  try {
+    if (uid && !localStorage.getItem(KEY)) {
+      const legacy = localStorage.getItem(LEGACY_KEY);
+      if (legacy) {
+        localStorage.setItem(KEY, legacy);
+        localStorage.removeItem(LEGACY_KEY);
+      }
     }
   }
 
   state = load();
+  } catch (err) {
+    // Storage blocked or full: skip the one-time migration rather than
+    // failing sign-in; load() below already copes with no saved data.
+    console.warn('[store] could not migrate legacy data', err);
   notify();
   return state;
 }

@@ -11,9 +11,9 @@ function b64urlDecode(s) {
 
 let jwksCache = { keys: null, until: 0 };
 
-async function signingKeys() {
-  if (jwksCache.keys && Date.now() < jwksCache.until) return jwksCache.keys;
-  const res = await fetch(JWKS_URL);
+async function signingKeys(force = false) {
+  if (!force && jwksCache.keys && Date.now() < jwksCache.until) return jwksCache.keys;
+  const res = await fetch(JWKS_URL, { signal: AbortSignal.timeout(10000) });
   if (!res.ok) throw new Error('could not fetch Google signing keys');
   const { keys } = await res.json();
   const maxAge = Number(/max-age=(\d+)/.exec(res.headers.get('Cache-Control') || '')?.[1]) || 3600;
@@ -33,7 +33,10 @@ export async function verifyFirebaseToken(token, projectId) {
   const payload = JSON.parse(decoder.decode(b64urlDecode(parts[1])));
   if (header.alg !== 'RS256') throw new Error('bad algorithm');
 
-  const jwk = (await signingKeys()).find(k => k.kid === header.kid);
+  let jwk = (await signingKeys()).find(k => k.kid === header.kid);
+  // Google rotates keys; a token signed with a key newer than our cached set
+  // gets one refetch instead of failing until the cache expires.
+  if (!jwk) jwk = (await signingKeys(true)).find(k => k.kid === header.kid);
   if (!jwk) throw new Error('unknown signing key');
   const key = await crypto.subtle.importKey(
     'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);

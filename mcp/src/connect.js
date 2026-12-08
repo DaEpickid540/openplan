@@ -74,7 +74,7 @@ async function takeHandle(env, h) {
   // only mint another code for the same request, which goes to the same
   // Claude callback and is useless without Claude's PKCE verifier.
   await env.OAUTH_KV.delete(handleKey(h));
-  return JSON.parse(raw);
+  try { return JSON.parse(raw); } catch { return null; }
 }
 
 export async function handleConnect(request, env) {
@@ -111,7 +111,9 @@ export async function handleConnect(request, env) {
       if (!/^[0-9a-f]{48}$/.test(String(h || ''))) return json({ error: 'Bad link.' }, 400, headers);
       const raw = await env.OAUTH_KV.get(handleKey(h));
       if (!raw) return json({ error: 'This connection request has expired. Start again from the app you were connecting.' }, 410, headers);
-      const rec = JSON.parse(raw);
+      let rec;
+      try { rec = JSON.parse(raw); } catch { rec = null; }
+      if (!rec) return json({ error: 'This connection request has expired. Start again from the app you were connecting.' }, 410, headers);
       return json({ clientName: rec.clientName, clientDomain: rec.clientDomain, redirectHost: rec.redirectHost }, 200, headers);
     }
 
