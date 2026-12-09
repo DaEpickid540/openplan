@@ -14,6 +14,8 @@ import { openDaySheet } from './day-sheet.js';
 import { enableSwipe } from './swipe.js';
 import { enableRowDrag } from './drag.js';
 import { openGroupManager } from './groups.js';
+import { classifyLoad } from './load.js';
+import { tightestClass } from './grades.js';
 import { esc, el, toast, playAnim } from './ui.js';
 import { detachOccurrence } from './recurring.js';
 import {
@@ -89,6 +91,63 @@ function renderToolbar(days, today) {
   el('weekProgressText').textContent = items.length
     ? `${done} / ${items.length} done`
     : 'Nothing planned yet';
+
+  renderLoad(days, today);
+}
+
+/** The blunt one-word read on how much is left this week, from "Empty
+ *  schedule" to "You're fucked" (load.js). Judged on what is still ahead, so a
+ *  past week shows nothing and the current one gets lighter as you tick. An
+ *  empty stretch offers a study session instead. */
+function renderLoad(days, today) {
+  const box = el('weekLoad');
+  if (!box) return;
+  const ahead = days.filter(d => d >= today);
+  const open = [...new Map(ahead.flatMap(d => dayItems(d)).map(t => [t.id, t])).values()]
+    .filter(t => !t.done);
+  const load = classifyLoad(open, ahead.length);
+  if (!load) { box.hidden = true; return; }
+
+  box.hidden = false;
+  box.dataset.level = String(load.level);
+  const bars = [1, 2, 3, 4, 5]
+    .map(n => `<span class="week-load-bar${n <= load.level ? ' on' : ''}"></span>`).join('');
+
+  if (load.level === 0) {
+    const study = studySuggestion();
+    box.title = `Nothing open for the rest of ${ahead.length === 7 ? 'this week' : 'the week'}.`;
+    box.innerHTML = `
+      <span class="week-load-bars" aria-hidden="true">${bars}</span>
+      <span class="week-load-label">Empty schedule</span>
+      <button class="btn btn--xs week-load-study" type="button" data-study="${ahead[0]}">
+        <i class="bi bi-book" aria-hidden="true"></i> ${esc(study.title)}?
+      </button>`;
+    return;
+  }
+
+  box.title = `About ${formatMinutes(load.minutes) || '0m'} of open work over ${load.days} ${load.days === 1 ? 'day' : 'days'} `
+    + `(~${formatMinutes(load.minutesPerDay) || '0m'} a day). Tasks with no time set count as 25m.`;
+  box.innerHTML = `
+    <span class="week-load-bars" aria-hidden="true">${bars}</span>
+    <span class="week-load-label">${esc(load.label)}</span>`;
+}
+
+/** What an empty slot should suggest: the class closest to losing its A when
+ *  grades are loaded, a plain study session when they are not. */
+function studySuggestion() {
+  const tight = tightestClass();
+  return tight
+    ? { title: `Study ${tight.course}`, course: tight.course }
+    : { title: 'Study session', course: '' };
+}
+
+function openStudy(dateKey) {
+  const s = studySuggestion();
+  openNewTask(dateKey, render, {
+    title: s.title,
+    course: s.course,
+    minutes: store.getSettings().defaultSessionMin || 30,
+  });
 }
 
 /** Unfinished work from before today. Shown as a banner rather than silently
@@ -214,9 +273,17 @@ function dayLists(dateKey, items) {
   return `
     <div class="task-list task-list--loose" data-zone data-day="${dateKey}" data-group="">
       ${loose.map(t => taskRow(t, dateKey)).join('')}
-      ${items.length ? '' : '<div class="day-empty">—</div>'}
+      ${items.length ? '' : emptyDay(dateKey)}
     </div>
     ${boxes}`;
+}
+
+/** An empty day still to come offers a study session; a past one is a dash. */
+function emptyDay(dateKey) {
+  if (dateKey < todayKey()) return '<div class="day-empty">—</div>';
+  return `<button class="day-empty day-empty--study" type="button" data-study="${dateKey}">
+    <i class="bi bi-book" aria-hidden="true"></i> Free day — study?
+  </button>`;
 }
 
 /** One row. `dateKey` is the column it is drawn in (null in the tray), which
@@ -326,6 +393,9 @@ function wireBoard() {
 
   root.querySelectorAll('[data-add]').forEach(btn =>
     btn.addEventListener('click', () => openNewTask(btn.dataset.add, render)));
+
+  root.querySelectorAll('[data-study]').forEach(btn =>
+    btn.addEventListener('click', () => openStudy(btn.dataset.study)));
 }
 
 /** Whatever is under the pointer, as the list a drop there would land in. A

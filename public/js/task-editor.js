@@ -25,9 +25,9 @@ export function openTaskEditor(task, onDone = () => {}) {
 
 /** Opens the form for a new task, already dated to the day it was started from.
  *  `date` may be null, which is how something lands in the unscheduled tray. */
-export function openNewTask(date = null, onDone = () => {}) {
+export function openNewTask(date = null, onDone = () => {}, preset = {}) {
   return openForm({
-    task: { title: '', date, priority: 'normal', course: '', minutes: 0, notes: '' },
+    task: { title: '', date, priority: 'normal', course: '', minutes: 0, notes: '', ...preset },
     isNew: true,
     onDone,
   });

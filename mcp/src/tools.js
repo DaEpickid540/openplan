@@ -92,7 +92,7 @@ export function buildServer(env, props) {
 
   server.registerTool('get_schedule', {
     title: 'Get schedule',
-    description: 'Days on the planner from start_date (default today): each day\'s tasks in board order, recurring routines, and holidays. When the range includes today, also the overdue unfinished tasks and the unscheduled tray.',
+    description: 'Days on the planner from start_date (default today): each day\'s tasks in board order, recurring routines, and holidays. When the range includes today, also the overdue unfinished tasks and the unscheduled tray. Always includes `load`: the workload tier the board shows for the rest of this week (level 0-5: Empty schedule, Light, Manageable, Busy, Stacked, You\'re fucked), from open minutes per remaining day, with unestimated tasks counted as 25 min; `rangeLoad` is the same measure over the requested days when they differ. On an empty schedule, suggest a study session for the class closest to the A line.',
     inputSchema: z.object({
       start_date: dateKey.optional().describe('First day, YYYY-MM-DD. Defaults to today.'),
       days: z.number().int().min(1).max(31).optional().describe('How many days. Defaults to 7.'),

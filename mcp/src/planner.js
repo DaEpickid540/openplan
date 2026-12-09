@@ -12,7 +12,8 @@ import { ToolError } from './firestore.js';
 import { matchesRule, describeRule, nextOccurrences } from '../../public/js/recurring.js';
 import { holidayOn } from '../../public/js/holidays.js';
 import { planSessions } from '../../public/js/sessions.js';
-import { addDays, isValidKey, DAY_NAMES, dow, formatMinutes } from '../../public/js/dates.js';
+import { addDays, isValidKey, DAY_NAMES, dow, formatMinutes, weekDays } from '../../public/js/dates.js';
+import { classifyLoad } from '../../public/js/load.js';
 
 // store.js's defaults, minus its migration stamp.
 export const DEFAULT_SETTINGS = { weekStart: 0, carryOver: true, defaultSessionMin: 30, showDoneLast: true, showHolidays: true };
@@ -123,7 +124,27 @@ export function schedule(state, start, days, today) {
       .map(t => ({ ...taskView(t, groups), date: t.date }));
     out.unscheduled = state.tasks.filter(t => !t.date && !t.done).map(t => taskView(t, groups));
   }
+
+  // The tier the board's toolbar shows for the current week ("Empty schedule"
+  // … "You're fucked"), from today to the end of the week — and, when the
+  // range asked for is different, the same measure over its days still ahead.
+  out.load = loadOver(state, weekDays(today, settings.weekStart).filter(d => d >= today));
+  const ahead = out.days.map(d => d.date).filter(d => d >= today);
+  if (ahead.length && (ahead[0] !== today || ahead.length !== out.load?.days)) {
+    out.rangeLoad = loadOver(state, ahead);
+  }
   return out;
+}
+
+/** load.js's tier over these days: each unfinished task or routine day once,
+ *  however many of the days it covers — the same count the board makes. */
+function loadOver(state, dates) {
+  const open = new Map();
+  for (const d of dates) {
+    state.tasks.filter(t => !t.done && covers(t, d)).forEach(t => open.set(t.id, t));
+    occurrencesOn(state, d).filter(o => !o.done).forEach(o => open.set(o.id, o));
+  }
+  return classifyLoad([...open.values()], dates.length);
 }
 
 export function homework(state, status, today) {

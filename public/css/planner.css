@@ -89,6 +89,68 @@
   transition: width var(--tr-slow);
 }
 
+/* ── WEEK LOAD METER ─────────────────────────────────────────── */
+/* "Empty schedule" … "You're fucked": five bars and a word, coloured by how
+   bad it is. Levels come from load.js. */
+.week-load {
+  --load: var(--text-3);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 11px;
+  border: 1px solid color-mix(in srgb, var(--load) 40%, var(--border));
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--load) 9%, transparent);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  cursor: default;
+}
+.week-load[hidden] { display: none; }
+.week-load[data-level="1"],
+.week-load[data-level="2"] { --load: var(--success-text); }
+.week-load[data-level="3"] { --load: var(--warning-text); }
+.week-load[data-level="4"],
+.week-load[data-level="5"] { --load: var(--danger-text); }
+
+.week-load-bars { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+.week-load-bar {
+  width: 4px;
+  border-radius: 1px;
+  background: var(--border);
+}
+.week-load-bar:nth-child(1) { height: 4px; }
+.week-load-bar:nth-child(2) { height: 6px; }
+.week-load-bar:nth-child(3) { height: 8px; }
+.week-load-bar:nth-child(4) { height: 10px; }
+.week-load-bar:nth-child(5) { height: 12px; }
+.week-load-bar.on { background: var(--load); }
+
+.week-load-label { font-weight: 600; color: var(--load); }
+.week-load[data-level="0"] .week-load-label { color: var(--text-2); }
+.week-load[data-level="5"] .week-load-label { letter-spacing: 0.02em; text-transform: uppercase; }
+.week-load-study { margin-left: 2px; }
+
+/* An empty day still ahead offers a study session instead of a bare dash. */
+.day-empty--study {
+  width: 100%;
+  background: none;
+  border: 1px dashed transparent;
+  border-radius: var(--r-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: border-color var(--tr), color var(--tr), background var(--tr);
+}
+.day-empty--study:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.day-empty--study:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 /* ── WEEK BOARD ──────────────────────────────────────────────── */
 .week-grid {
   display: grid;

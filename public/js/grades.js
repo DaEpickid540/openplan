@@ -77,6 +77,20 @@ export function belowACount() {
     .filter(x => !x.excluded && x.cushion != null && x.cushion < 0).length;
 }
 
+/** The class with the least room above the A line (or the furthest below it),
+ *  as { course, percent, cushion } — what an empty schedule should suggest
+ *  studying. Null when no grades are loaded. */
+export function tightestClass() {
+  const data = sgy.getData();
+  if (!data) return null;
+  const best = data.sections
+    .filter(s => !sgy.isHidden(s))
+    .map(s => summarise(s, periodFor(s, data)))
+    .filter(x => hasPeriod(x.section, x.period) && !x.excluded && x.cushion != null)
+    .sort((a, b) => a.cushion - b.cushion)[0];
+  return best ? { course: best.section.course, percent: best.percent, cushion: best.cushion } : null;
+}
+
 // ── Page render ──────────────────────────────────────────────────────────────
 
 export function render() {
