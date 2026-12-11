@@ -56,9 +56,15 @@ async function sgy(cred, pathOrUrl) {
     const res = await fetch(href, {
       headers: { Authorization: await oauthHeader('GET', href, cred), Accept: 'application/json' },
       redirect: 'manual',
+      signal: AbortSignal.timeout(15000),
     });
     if (res.status >= 300 && res.status < 400 && res.headers.get('Location')) {
-      href = new URL(res.headers.get('Location'), href).href;
+      const next = new URL(res.headers.get('Location'), href);
+      // The next hop is signed with the user's key; never send that off Schoology.
+      if (next.protocol !== 'https:' || !/(^|\.)schoology\.com$/i.test(next.hostname)) {
+        throw new Error('Schoology redirected somewhere unexpected.');
+      }
+      href = next.href;
       cred.budget--;
       continue;
     }
@@ -72,7 +78,8 @@ async function sgy(cred, pathOrUrl) {
     // or a growing backoff — and goes again.
     if (res.status === 429 && retries < 3) {
       const asked = Number(res.headers.get('Retry-After'));
-      await new Promise(r => setTimeout(r, Number.isFinite(asked) && asked > 0 ? asked * 1000 : 1500 * 2 ** retries));
+      const wait = Number.isFinite(asked) && asked > 0 ? asked * 1000 : 1500 * 2 ** retries;
+      await new Promise(r => setTimeout(r, Math.min(wait, 10000)));
       retries++;
       continue;
     }

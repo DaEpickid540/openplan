@@ -12,15 +12,18 @@ import { holidayOn } from './holidays.js';
 import { openTaskEditor, openNewTask } from './task-editor.js';
 import { openDaySheet } from './day-sheet.js';
 import { enableSwipe } from './swipe.js';
+import { enableRowDrag } from './drag.js';
+import { openGroupManager } from './groups.js';
+import { classifyLoad } from './load.js';
+import { tightestClass } from './grades.js';
 import { esc, el, toast, playAnim } from './ui.js';
 import { detachOccurrence } from './recurring.js';
 import {
   todayKey, addDays, weekDays, startOfWeek, rangeLabel, shortDayLabel, parseKey,
-  DAY_SHORT, formatMinutes, relativeLabel, monthDayLabel,
+  DAY_SHORT, formatMinutes, relativeLabel, monthDayLabel, daysBetween,
 } from './dates.js';
 
 let viewKey = todayKey();     // any day inside the week being shown
-let dragId = null;            // task id currently being dragged
 let pendingSlide = null;      // 'next' | 'prev' — set by navigation, not by edits
 
 /** Moves the board and remembers which way it travelled, so render() can slide
@@ -39,6 +42,14 @@ export function currentWeekStart() {
   return startOfWeek(viewKey, store.getSettings().weekStart);
 }
 
+/** Called by app.js when the date changes under an open page. If the board
+ *  was showing the week that held the old today, it follows today into the
+ *  new one; a week someone navigated to on purpose is left where it is. */
+export function onDayChange(prevToday, newToday) {
+  const ws = store.getSettings().weekStart;
+  if (startOfWeek(viewKey, ws) === startOfWeek(prevToday, ws)) viewKey = newToday;
+}
+
 // ── Render ───────────────────────────────────────────────────────────────────
 
 export function render() {
@@ -50,7 +61,7 @@ export function render() {
   const today = todayKey();
 
   renderToolbar(days, today);
-  renderOverdue(today, days);
+  renderOverdue(today);
 
   const grid = el('weekGrid');
   grid.innerHTML = days.map(d => dayColumn(d, today, settings)).join('');
@@ -71,23 +82,85 @@ function renderToolbar(days, today) {
   const inThisWeek = days.includes(today);
   el('todayBtn').disabled = inThisWeek;
 
-  const items = days.flatMap(d => dayItems(d));
+  // A multi-day task shows on each of its days but is one task to finish, so
+  // it counts once.
+  const items = [...new Map(days.flatMap(d => dayItems(d)).map(t => [t.id, t])).values()];
   const done = items.filter(t => t.done).length;
   const pct = items.length ? Math.round((done / items.length) * 100) : 0;
   el('weekProgressFill').style.width = `${pct}%`;
   el('weekProgressText').textContent = items.length
     ? `${done} / ${items.length} done`
     : 'Nothing planned yet';
+
+  renderLoad(days, today);
 }
 
-/** Unfinished work from before the week you are looking at. Shown as a banner
- *  rather than silently rolled forward, because a task moving days without
- *  being asked is how you lose track of when it was actually due. */
-function renderOverdue(today, days) {
+/** The blunt one-word read on how much is left this week, from "Empty
+ *  schedule" to "You're fucked" (load.js). Judged on what is still ahead, so a
+ *  past week shows nothing and the current one gets lighter as you tick. An
+ *  empty stretch offers a study session instead. */
+function renderLoad(days, today) {
+  const box = el('weekLoad');
+  if (!box) return;
+  const ahead = days.filter(d => d >= today);
+  const open = [...new Map(ahead.flatMap(d => dayItems(d)).map(t => [t.id, t])).values()]
+    .filter(t => !t.done);
+  const load = classifyLoad(open, ahead.length);
+  if (!load) { box.hidden = true; return; }
+
+  box.hidden = false;
+  box.dataset.level = String(load.level);
+  const bars = [1, 2, 3, 4, 5]
+    .map(n => `<span class="week-load-bar${n <= load.level ? ' on' : ''}"></span>`).join('');
+
+  if (load.level === 0) {
+    const study = studySuggestion();
+    box.title = `Nothing open for the rest of ${ahead.length === 7 ? 'this week' : 'the week'}.`;
+    box.innerHTML = `
+      <span class="week-load-bars" aria-hidden="true">${bars}</span>
+      <span class="week-load-label">Empty schedule</span>
+      <button class="btn btn--xs week-load-study" type="button" data-study="${ahead[0]}">
+        <i class="bi bi-book" aria-hidden="true"></i> ${esc(study.title)}?
+      </button>`;
+    return;
+  }
+
+  box.title = `About ${formatMinutes(load.minutes) || '0m'} of open work over ${load.days} ${load.days === 1 ? 'day' : 'days'} `
+    + `(~${formatMinutes(load.minutesPerDay) || '0m'} a day). Tasks with no time set count as 25m.`;
+  box.innerHTML = `
+    <span class="week-load-bars" aria-hidden="true">${bars}</span>
+    <span class="week-load-label">${esc(load.label)}</span>`;
+}
+
+/** What an empty slot should suggest: the class closest to losing its A when
+ *  grades are loaded, a plain study session when they are not. */
+function studySuggestion() {
+  const tight = tightestClass();
+  return tight
+    ? { title: `Study ${tight.course}`, course: tight.course }
+    : { title: 'Study session', course: '' };
+}
+
+function openStudy(dateKey) {
+  const s = studySuggestion();
+  openNewTask(dateKey, render, {
+    title: s.title,
+    course: s.course,
+    minutes: store.getSettings().defaultSessionMin || 30,
+  });
+}
+
+/** Unfinished work from before today. Shown as a banner rather than silently
+ *  rolled forward, because a task moving days without being asked is how you
+ *  lose track of when it was actually due.
+ *
+ *  The cutoff is always today, whichever week is on screen: measuring from the
+ *  first day of a future week used to call the rest of THIS week "unfinished
+ *  from earlier" the moment you looked ahead. */
+function renderOverdue(today) {
   const banner = el('overdueBanner');
   const settings = store.getSettings();
-  const cutoff = days[0] > today ? days[0] : today;
-  const overdue = settings.carryOver ? store.overdueTasks(cutoff) : [];
+  const overdue = settings.carryOver ? store.overdueTasks(today) : [];
 
   if (!overdue.length) { banner.hidden = true; return; }
   banner.hidden = false;
@@ -143,7 +216,7 @@ function dayColumn(dateKey, today, settings) {
     : '';
 
   return `
-    <section class="${classes.join(' ')}" data-day="${dateKey}" aria-label="${esc(shortDayLabel(dateKey))}">
+    <section class="${classes.join(' ')}" data-day="${dateKey}" data-drop-host aria-label="${esc(shortDayLabel(dateKey))}">
       <button class="day-head" type="button" data-day-open="${dateKey}"
               aria-label="Open ${esc(shortDayLabel(dateKey))} full screen">
         <span class="day-name">${DAY_SHORT[d.getDay()]}</span>
@@ -154,8 +227,8 @@ function dayColumn(dateKey, today, settings) {
       ${holiday ? `<div class="day-holiday" title="${esc(holiday)}">
         <i class="bi bi-stars" aria-hidden="true"></i><span>${esc(holiday)}</span>
       </div>` : ''}
-      <div class="day-tasks" data-drop="${dateKey}">
-        ${items.length ? items.map(taskRow).join('') : '<div class="day-empty">—</div>'}
+      <div class="day-tasks">
+        ${dayLists(dateKey, items)}
       </div>
       <div class="day-add">
         <button class="day-add-btn" type="button" data-add="${dateKey}"
@@ -166,13 +239,80 @@ function dayColumn(dateKey, today, settings) {
     </section>`;
 }
 
-function taskRow(t) {
+/** A day's rows: the ungrouped ones first, then one box per group.
+ *
+ *  Every group is rendered in every column, and the ones with nothing in them
+ *  are hidden by CSS until a drag starts. That way a group is a drop target on
+ *  any day without seven empty boxes cluttering the board the rest of the time. */
+function dayLists(dateKey, items) {
+  const groups = store.getGroups();
+  const known = new Set(groups.map(g => g.id));
+  const loose = items.filter(t => !t.groupId || !known.has(t.groupId));
+
+  // Empty groups go last, so revealing them during a drag only adds room at
+  // the bottom of a column and never shifts a row the pointer is aiming at.
+  const withRows = groups.map(g => ({ g, rows: items.filter(t => t.groupId === g.id) }));
+  const ordered = [...withRows.filter(x => x.rows.length), ...withRows.filter(x => !x.rows.length)];
+
+  const boxes = ordered.map(({ g, rows }) => {
+    const done = rows.filter(t => t.done).length;
+    return `
+      <div class="task-group${rows.length ? '' : ' task-group--empty'}" style="--group-color:${esc(g.color)}">
+        <button class="task-group-head" type="button" data-group-edit="${esc(g.id)}"
+                aria-label="Edit group ${esc(g.name)}">
+          <span class="task-group-dot" aria-hidden="true"></span>
+          <span class="task-group-name">${esc(g.name)}</span>
+          <span class="task-group-count${rows.length && done === rows.length ? ' all-done' : ''}">${rows.length ? `${done}/${rows.length}` : ''}</span>
+        </button>
+        <div class="task-list" data-zone data-day="${dateKey}" data-group="${esc(g.id)}">
+          ${rows.map(t => taskRow(t, dateKey)).join('')}
+        </div>
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="task-list task-list--loose" data-zone data-day="${dateKey}" data-group="">
+      ${loose.map(t => taskRow(t, dateKey)).join('')}
+      ${items.length ? '' : emptyDay(dateKey)}
+    </div>
+    ${boxes}`;
+}
+
+/** An empty day still to come offers a study session; a past one is a dash. */
+function emptyDay(dateKey) {
+  if (dateKey < todayKey()) return '<div class="day-empty">—</div>';
+  return `<button class="day-empty day-empty--study" type="button" data-study="${dateKey}">
+    <i class="bi bi-book" aria-hidden="true"></i> Free day — study?
+  </button>`;
+}
+
+/** One row. `dateKey` is the column it is drawn in (null in the tray), which
+ *  is what a multi-day task needs to say which of its days this is. */
+function taskRow(t, dateKey = null) {
   const cls = ['task'];
   if (t.done) cls.push('task--done');
   if (t.priority === 'high') cls.push('task--high');
   if (t.priority === 'low')  cls.push('task--low');
 
+  const span = store.spanOf(t);
   const tags = [];
+  if (span > 1) {
+    cls.push('task--multi');
+    if (dateKey && t.date) {
+      const n = daysBetween(t.date, dateKey) + 1;
+      if (n > 1) cls.push('task--cont');
+      if (n < span) cls.push('task--continues');
+      tags.push(`<span class="task-tag task-tag--span" title="Multi-day task"><i class="bi bi-calendar-range"></i>day ${n}/${span}</span>`);
+    } else {
+      tags.push(`<span class="task-tag task-tag--span"><i class="bi bi-calendar-range"></i>${span} days</span>`);
+    }
+  }
+  // Inside a column the box already says which group a row is in; the tray
+  // has no boxes, so it says so on the row.
+  if (!dateKey && t.groupId) {
+    const g = store.getGroups().find(x => x.id === t.groupId);
+    if (g) tags.push(`<span class="task-tag task-tag--group" style="--group-color:${esc(g.color)}">${esc(g.name)}</span>`);
+  }
   if (t.course)   tags.push(`<span class="task-tag task-tag--course">${esc(t.course)}</span>`);
   if (t.minutes)  tags.push(`<span class="task-tag"><i class="bi bi-clock"></i>${esc(formatMinutes(t.minutes))}</span>`);
   if (t.ruleId)   tags.push(`<span class="task-tag"><i class="bi bi-arrow-repeat"></i>repeats</span>`);
@@ -185,7 +325,7 @@ function taskRow(t) {
   }
 
   return `
-    <article class="${cls.join(' ')}" data-task="${esc(t.id)}" draggable="true" tabindex="0">
+    <article class="${cls.join(' ')}" data-task="${esc(t.id)}" tabindex="0">
       <div class="task-main" data-open="${esc(t.id)}">
         <div class="task-title">${esc(t.title)}</div>
         ${tags.length ? `<div class="task-meta">${tags.join('')}</div>` : ''}
@@ -202,7 +342,7 @@ function renderTray() {
   const tray = el('trayInner');
   el('trayCount').textContent = items.length ? String(items.length) : '';
   tray.innerHTML = items.length
-    ? items.map(taskRow).join('')
+    ? items.map(t => taskRow(t, null)).join('')
     : '<span class="empty-state">Drag a task here to park it without a day, or add one below.</span>';
 }
 
@@ -239,19 +379,10 @@ function wireBoard() {
     });
   });
 
+  root.querySelectorAll('[data-group-edit]').forEach(head =>
+    head.addEventListener('click', () => openGroupManager(head.dataset.groupEdit)));
+
   root.querySelectorAll('[data-task]').forEach(card => {
-    card.addEventListener('dragstart', (e) => {
-      dragId = card.dataset.task;
-      card.classList.add('dragging');
-      e.dataTransfer.effectAllowed = 'move';
-      // Firefox refuses to start a drag without payload on the transfer.
-      e.dataTransfer.setData('text/plain', dragId);
-    });
-    card.addEventListener('dragend', () => {
-      dragId = null;
-      card.classList.remove('dragging');
-      root.querySelectorAll('.day-col--dragover').forEach(n => n.classList.remove('day-col--dragover'));
-    });
     // Enter opens, Space ticks — the board is fully usable from the keyboard
     // even though the reordering itself is pointer-only.
     card.addEventListener('keydown', (e) => {
@@ -263,28 +394,30 @@ function wireBoard() {
   root.querySelectorAll('[data-add]').forEach(btn =>
     btn.addEventListener('click', () => openNewTask(btn.dataset.add, render)));
 
-  [...root.querySelectorAll('[data-drop]'), el('trayInner')].forEach(zone => {
-    if (!zone) return;
-    zone.addEventListener('dragover', (e) => {
-      if (!dragId) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      (zone.closest('.day-col') || zone).classList.add('day-col--dragover');
-    });
-    zone.addEventListener('dragleave', (e) => {
-      if (zone.contains(e.relatedTarget)) return;
-      (zone.closest('.day-col') || zone).classList.remove('day-col--dragover');
-    });
-    zone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      (zone.closest('.day-col') || zone).classList.remove('day-col--dragover');
-      if (!dragId) return;
-      const target = zone.dataset.drop ?? null;         // tray has no data-drop
-      const overRow = e.target.closest?.('[data-task]');
-      drop(dragId, target, overRow?.dataset.task || null);
-      dragId = null;
-    });
-  });
+  root.querySelectorAll('[data-study]').forEach(btn =>
+    btn.addEventListener('click', () => openStudy(btn.dataset.study)));
+}
+
+/** Whatever is under the pointer, as the list a drop there would land in. A
+ *  group's heading means that group; anywhere else in a column (its heading,
+ *  the gap under the last row) means the column's ungrouped list. */
+function resolveZone(node) {
+  if (!el('weekPage').contains(node)) return null;
+  return node.closest('[data-zone]')
+    || node.closest('.task-group')?.querySelector('[data-zone]')
+    || node.closest('.day-col')?.querySelector('.task-list--loose')
+    || (node.closest('.tray') ? el('trayInner') : null);
+}
+
+function onRowDrop({ id, fromZone, toZone, beforeId }) {
+  if (beforeId === id) return;
+  const toDay = toZone.dataset.day || null;
+  const fromDay = fromZone?.dataset.day || null;
+  // The tray has no groups of its own, so a task parked there keeps its group
+  // for when it comes back.
+  const keepGroup = toZone.hasAttribute('data-keep-group');
+  const groupId = keepGroup ? undefined : (toZone.dataset.group || null);
+  drop(id, toDay, beforeId, { fromDay, groupId, keepGroup });
 }
 
 function toggle(id) {
@@ -306,20 +439,18 @@ function toggle(id) {
   }
 }
 
-function drop(id, dateKey, beforeId) {
-  if (beforeId === id) return;
-
+function drop(id, dateKey, beforeId, { fromDay = null, groupId = null, keepGroup = false } = {}) {
   if (String(id).startsWith('r:')) {
     // A recurring occurrence has no row to move, so dragging one to another day
-    // detaches that single instance and leaves the rule alone.
+    // (or into a group) detaches that single instance and leaves the rule alone.
     const [, ruleId, fromDate] = String(id).split(':');
-    if (fromDate === dateKey) return;
-    detachOccurrence(ruleId, fromDate, { date: dateKey });
+    if (fromDate === dateKey && !groupId) return;
+    detachOccurrence(ruleId, fromDate, { date: dateKey, ...(groupId ? { groupId } : {}) });
     toast('Moved this occurrence — the repeat is unchanged', 'info');
     return;
   }
 
-  store.moveTask(id, dateKey, beforeId);
+  store.moveTask(id, dateKey, beforeId, keepGroup ? { fromDay } : { fromDay, groupId });
 }
 
 // ── Page setup ───────────────────────────────────────────────────────────────
@@ -333,6 +464,14 @@ export function initWeekPage() {
     onNext: () => stepWeek(1),
     onPrev: () => stepWeek(-1),
   });
+
+  enableRowDrag(el('weekPage'), {
+    rowSelector: '[data-task]',
+    resolveZone,
+    onDrop: onRowDrop,
+  });
+
+  el('groupsBtn')?.addEventListener('click', () => openGroupManager());
 
   // The day sheet can send you here from the month view; it dispatches rather
   // than importing this module, which would close an import cycle.

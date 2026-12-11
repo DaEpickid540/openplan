@@ -7,15 +7,65 @@ export const COLOR_KEY      = 'openplan-color';
 export const PRESET_KEY     = 'openplan-preset';
 export const BTNSIZE_KEY    = 'openplan-btnsize';
 
+// bg / accent only colour the little preview swatch in Settings; the real colours
+// come from brightness + accent through theme-preload.js.
 export const THEME_PRESETS = {
-  midnight:  { brightness: 5,  color: 'crimson'  },
-  night:     { brightness: 18, color: 'crimson'  },
-  dusk:      { brightness: 32, color: 'sunset'   },
-  ash:       { brightness: 52, color: 'slate'    },
-  moss:      { brightness: 62, color: 'forest'   },
-  parchment: { brightness: 72, color: 'sunset'   },
-  snow:      { brightness: 95, color: 'ocean'    },
+  midnight:  { brightness: 5,  color: 'crimson', bg: '#0d0d0d', accent: '#e74c3c' },
+  night:     { brightness: 18, color: 'crimson', bg: '#2e2e2e', accent: '#e74c3c' },
+  dusk:      { brightness: 32, color: 'sunset',  bg: '#525252', accent: '#e67e22' },
+  ash:       { brightness: 52, color: 'slate',   bg: '#858585', accent: '#607d8b' },
+  moss:      { brightness: 62, color: 'forest',  bg: '#9e9e9e', accent: '#27ae60' },
+  parchment: { brightness: 72, color: 'sunset',  bg: '#b8b8b8', accent: '#e67e22' },
+  snow:      { brightness: 95, color: 'ocean',   bg: '#f2f2f2', accent: '#2980b9' },
 };
+
+// Swatch colours live in app.css (.color-swatch[data-color=...]).
+const ACCENT_NAMES = ['crimson', 'ocean', 'forest', 'amethyst', 'sunset', 'slate'];
+const cap = (w) => w[0].toUpperCase() + w.slice(1);
+
+/** Fills #appearanceSettings from THEME_PRESETS, so the preview swatches can't
+ *  drift from the presets. Runs before anything looks up its buttons. */
+function renderAppearanceSettings() {
+  const host = document.getElementById('appearanceSettings');
+  if (!host) return;
+  host.innerHTML = `
+    <div class="settings-row settings-row--col">
+      <div class="settings-label">Theme preset</div>
+      <div class="theme-preset-grid">
+        ${Object.entries(THEME_PRESETS).map(([name, p]) => `
+        <button class="theme-preset" type="button" data-preset="${name}" aria-pressed="false">
+          <span class="theme-preset-swatch" style="background:${p.bg}"><span class="theme-preset-accent" style="background:${p.accent}"></span></span>
+          <span>${cap(name)}</span>
+        </button>`).join('')}
+      </div>
+    </div>
+    <div class="settings-row settings-row--col">
+      <div class="brightness-header">
+        <span class="settings-label">Brightness</span>
+        <span class="settings-hint" id="brightnessLabel">Dark</span>
+      </div>
+      <div class="brightness-slider-row">
+        <i class="bi bi-moon-stars" aria-hidden="true"></i>
+        <input class="brightness-slider" id="brightnessSlider" type="range" min="0" max="100" step="1" aria-label="Brightness" />
+        <i class="bi bi-brightness-high" aria-hidden="true"></i>
+      </div>
+    </div>
+    <div class="settings-row settings-row--col">
+      <div class="settings-label">Accent colour</div>
+      <div class="color-swatch-row">
+        ${ACCENT_NAMES.map(c => `<button class="color-swatch" type="button" data-color="${c}" aria-label="${cap(c)}" aria-pressed="false"></button>`).join('')}
+      </div>
+    </div>
+    <div class="settings-row">
+      <div>
+        <div class="settings-label">Button size</div>
+        <div class="settings-hint">Scales every button and its tap target.</div>
+      </div>
+      <div class="btnsize-row">
+        ${['small', 'medium', 'large'].map(z => `<button class="btnsize-opt" type="button" data-size="${z}" aria-pressed="false">${cap(z)}</button>`).join('')}
+      </div>
+    </div>`;
+}
 
 /** The brightness → colour maths lives in theme-preload.js, which the page
  *  loads as a blocking script before this module runs. See the header there for
@@ -114,6 +164,7 @@ function markActivePreset(name) {
 
 /** Wires the settings-page controls and applies what was saved. */
 export function initTheme() {
+  renderAppearanceSettings();
   const savedBrightness = parseInt(localStorage.getItem(BRIGHTNESS_KEY) ?? '18', 10);
   const savedColor      = localStorage.getItem(COLOR_KEY) || 'crimson';
   const savedPreset     = localStorage.getItem(PRESET_KEY) || 'night';

@@ -139,7 +139,7 @@ function quote(key) {
 }
 
 /** Writes item-level changes — [{ section, key, value }] — in one commit.
- *  A null value clears that one field (used only to un-tick a routine).
+ *  A null value removes that one field: a deleted item, or a cleared tick.
  *  `currentDocument.exists` keeps a write from ever creating a planner. */
 export async function writeItems(env, token, plannerId, changes) {
   if (!changes.length) return;

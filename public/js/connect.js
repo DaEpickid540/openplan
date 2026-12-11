@@ -57,15 +57,24 @@ function renderSignIn() {
   });
 }
 
+// Which assistant the request came from, by where access is being sent.
+function appName(host) {
+  if (/(^|\.)chatgpt\.com$/.test(host || '')) return 'ChatGPT';
+  if (/(^|\.)claude\.(ai|com)$/.test(host || '')) return 'Claude';
+  return host || 'the app';
+}
+
 function renderConsent(user) {
+  $('title').textContent = `Connect to ${appName(request.redirectHost)}`;
   const who = request.clientDomain || request.clientName;
   $('sub').innerHTML = `<span class="connect-who">${esc(who)}</span> wants to use your OpenPlan.
     Access goes to <strong>${esc(request.redirectHost)}</strong>.`;
   $('body').innerHTML = `
     <ul class="connect-list">
       <li><i class="bi bi-eye" aria-hidden="true"></i><span>See your week, homework, routines and Schoology grades</span></li>
-      <li><i class="bi bi-pencil" aria-hidden="true"></i><span>Add and edit tasks and homework, tick things off, and plan Schoology work onto your board</span></li>
-      <li class="no"><i class="bi bi-shield-check" aria-hidden="true"></i><span>It cannot delete anything</span></li>
+      <li><i class="bi bi-pencil" aria-hidden="true"></i><span>Add and edit tasks, homework and repeating tasks, tick things off, change settings, and plan Schoology work onto your board</span></li>
+      <li><i class="bi bi-trash" aria-hidden="true"></i><span>Delete tasks, homework and repeating tasks, after asking you first</span></li>
+      <li class="no"><i class="bi bi-shield-check" aria-hidden="true"></i><span>It cannot import over or erase your whole planner</span></li>
     </ul>
     <div class="connect-actions">
       <button class="btn btn--ghost" id="deny" type="button">Cancel</button>
@@ -80,7 +89,7 @@ function renderConsent(user) {
     try {
       const idToken = await user.getIdToken(true);
       const { redirectTo } = await post('/connect/complete', { h: handle, idToken, refreshToken: user.refreshToken });
-      $('sub').textContent = 'Connected. Taking you back to Claude…';
+      $('sub').textContent = `Connected. Taking you back to ${appName(request.redirectHost)}…`;
       $('body').innerHTML = '';
       location.assign(redirectTo);
     } catch (err) {
@@ -102,7 +111,7 @@ function renderConsent(user) {
 
 async function start() {
   if (!/^[0-9a-f]{48}$/.test(handle || '')) {
-    fail('This page is opened by Claude when you connect OpenPlan. Start from Claude: Settings → Connectors.');
+    fail('This page opens when you connect OpenPlan from Claude (Settings → Connectors) or ChatGPT (Settings → Apps & Connectors).');
     return;
   }
   try {

@@ -34,7 +34,23 @@ function download(filename, text) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** One section group at a time: the page was a single long scroll of six cards. */
+function initSettingsTabs() {
+  const tabs = [...document.querySelectorAll('.settings-tab')];
+  const show = (name) => {
+    tabs.forEach(t => {
+      const on = t.dataset.tab === name;
+      t.classList.toggle('active', on);
+      t.setAttribute('aria-selected', String(on));
+    });
+    document.querySelectorAll('.settings-section[data-tab]').forEach(sec => { sec.hidden = sec.dataset.tab !== name; });
+  };
+  tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
+  show('general');
+}
+
 export function initSettingsPage() {
+  initSettingsTabs();
   el('setWeekStart').addEventListener('change', (e) =>
     store.setSetting('weekStart', Number(e.target.value)));
 

@@ -176,6 +176,185 @@ export function upcomingReport(data, state, { days, course, aCutoff }, today) {
   return out.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
 }
 
+// Words that say nothing about which assignment is meant.
+const FILLER = new Set(['the', 'a', 'an', 'my', 'on', 'in', 'for', 'of', 'grade', 'grades', 'score', 'scores', 'what', 'did', 'i', 'get', 'how', 'pull', 'up', 'show', 'me']);
+
+function words(s) {
+  return String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !FILLER.has(w));
+}
+
+function itemStatus(item) {
+  if (item.exception === calc.EXCUSED) return 'excused';
+  if (item.exception === calc.MISSING) return 'missing (counts as 0)';
+  if (item.exception === calc.INCOMPLETE) return 'incomplete (counts as 0)';
+  if (!item.graded || item.score == null) return 'not graded yet';
+  return 'graded';
+}
+
+const round2 = (n) => (n == null ? null : Number(n.toFixed(2)));
+
+/** One assignment, with what it did to its class: the class grade as it is,
+ *  as it would be without this assignment, and with full marks on it. */
+function assignmentView(data, section, item, prefs) {
+  const period = item.periodId || latestPeriod(section, data.periods);
+  const cat = section.categories.find(c => c.id === item.categoryId);
+  const status = itemStatus(item);
+  const scored = status === 'graded' || status.startsWith('missing') || status.startsWith('incomplete');
+  const score = status === 'graded' ? item.score : (scored ? 0 : null);
+  const pct = scored && Number(item.max) > 0 ? (100 * score) / Number(item.max) : null;
+
+  const view = {
+    id: item.id,
+    course: section.course,
+    title: item.title || 'Untitled assignment',
+    ...(cat ? { category: cat.title, ...(calc.isWeighted(section) && cat.weight ? { categoryWeight: cat.weight } : {}) } : {}),
+    period: data.periods.find(p => p.id === period)?.title || null,
+    due: item.due || null,
+    status,
+    ...(scored ? { score, points: item.max, percent: round2(pct), letter: pct == null ? null : calc.letterFor(pct, prefs.scale) } : { points: item.max }),
+    ...(item.comment ? { teacherComment: item.comment } : {}),
+    ...(item.url ? { url: item.url } : {}),
+  };
+
+  if (scored) {
+    const now = calc.sectionPercent(section, period);
+    const without = calc.sectionPercent({
+      ...section,
+      items: section.items.map(i => (i.id === item.id ? { ...i, exception: calc.EXCUSED } : i)),
+    }, period);
+    const full = calc.sectionPercent(section, period, { [item.id]: Number(item.max) || 0 });
+    view.effectOnClass = {
+      classGradeNow: round2(now),
+      classGradeWithoutIt: round2(without),
+      classGradeWithFullMarks: round2(full),
+      // Negative: this assignment is pulling the class down by that much.
+      movedClassBy: now != null && without != null ? round2(now - without) : null,
+    };
+  } else if (status === 'not graded yet') {
+    const sum = summarise(section, period, prefs);
+    view.needForA = needText(calc.neededScore(section, period, item.id, modelTarget(sum, prefs)), item);
+  }
+  return view;
+}
+
+/** Specific assignments, found by the words of their title (and class), graded
+ *  or not. With no words but a class, that class's most recent graded work. */
+export function assignmentReport(data, { query, course, aCutoff, limit = 5 }) {
+  const prefs = prefsFor(aCutoff);
+  const q = words(query);
+  const hits = [];
+  for (const section of data.sections) {
+    if (!matchesCourse(section, course)) continue;
+    for (const item of section.items) {
+      if (query && item.id === String(query).trim()) { hits.push({ section, item, score: Infinity }); continue; }
+      const cat = section.categories.find(c => c.id === item.categoryId);
+      // A word in the title counts fully; one only in the class or category
+      // name counts half, so "unit 1 test" in "AP Physics 1" still prefers
+      // the assignment actually called Unit 1 Test over Unit 3 Test.
+      const title = new Set(words(item.title));
+      const around = new Set(words(`${cat?.title || ''} ${section.course}`));
+      const score = q.length
+        ? q.reduce((s, w) => s + (title.has(w) ? 1 : around.has(w) ? 0.5 : 0), 0) / q.length
+        : (item.graded ? 1 : 0);
+      if (score > 0) hits.push({ section, item, score });
+    }
+  }
+  if (!hits.length) {
+    throw new ToolError(`No Schoology assignment matches "${query || course}". Try fewer or different words, or get_grades for the class list.`);
+  }
+  // Best match first; among equals, the most recent.
+  const when = (i) => i.ts || (i.due ? Date.parse(i.due) / 1000 : 0);
+  hits.sort((a, b) => b.score - a.score || when(b.item) - when(a.item));
+  const best = hits[0].score;
+  const shown = hits.filter(h => h.score === best || h.score >= 0.5).slice(0, limit);
+  return {
+    aCutoff: prefs.scale.A,
+    matches: shown.map(h => assignmentView(data, h.section, h.item, prefs)),
+    ...(hits.length > shown.length ? { moreMatches: hits.length - shown.length } : {}),
+    updated: new Date(data.fetchedAt).toISOString(),
+  };
+}
+
+/** A class's whole gradebook: every category with its weight, its average and
+ *  how many points of the class grade it is costing, and every assignment in
+ *  it. The same math as the Grades page (drop-lowest, percent vs points
+ *  categories, weights renormalised over categories with grades in them). */
+export function gradebookReport(data, { course, aCutoff, includeUngraded = false }) {
+  const prefs = prefsFor(aCutoff);
+  const sections = data.sections.filter(s => matchesCourse(s, course));
+  if (!sections.length) throw new ToolError(`No current class matches "${course}". get_grades lists them.`);
+
+  const classes = sections.map(section => {
+    const period = latestPeriod(section, data.periods);
+    const sum = summarise(section, period, prefs);
+    const { weighted, rows, entries } = calc.breakdown(section, period);
+    const liveWeight = rows.filter(r => r.fraction != null && r.cat.weight > 0).reduce((s, r) => s + r.cat.weight, 0);
+    const totalMax = entries.reduce((s, e) => s + e.max, 0);
+
+    const inPeriod = section.items.filter(i => !period || !i.periodId || i.periodId === period);
+    const itemRow = (i) => {
+      const status = itemStatus(i);
+      const counts = status === 'graded' || status.startsWith('missing') || status.startsWith('incomplete');
+      const score = status === 'graded' ? i.score : (counts ? 0 : null);
+      return {
+        title: i.title || 'Untitled assignment',
+        ...(i.due ? { due: i.due } : {}),
+        status,
+        ...(counts ? { score, points: i.max, percent: Number(i.max) > 0 ? round2((100 * score) / Number(i.max)) : null } : { points: i.max }),
+        ...(i.comment ? { teacherComment: i.comment } : {}),
+        id: i.id,
+      };
+    };
+    const shown = (i) => includeUngraded || itemStatus(i) !== 'not graded yet';
+
+    const categories = rows.map(({ cat, count, fraction }) => {
+      const pct = fraction == null ? null : 100 * fraction;
+      const catMax = entries.filter(e => e.categoryId === cat.id).reduce((s, e) => s + e.max, 0);
+      // How many points of the class grade this category is losing; the
+      // categories' costs add up to 100 minus the class grade.
+      let cost = null;
+      if (pct != null) {
+        if (weighted) cost = cat.weight > 0 && liveWeight > 0 ? (cat.weight / liveWeight) * (100 - pct) : 0;
+        else if (totalMax > 0) cost = (catMax / totalMax) * (100 - pct);
+      }
+      return {
+        name: cat.title,
+        ...(weighted ? {
+          weight: cat.weight,
+          ...(cat.weight > 0 && liveWeight > 0 && pct != null && liveWeight !== 100 ? { weightRightNow: round2((100 * cat.weight) / liveWeight) } : {}),
+          ...(cat.weight === 0 ? { note: 'Weighted 0%: does not count toward the grade.' } : {}),
+        } : {}),
+        average: round2(pct),
+        gradedCount: count,
+        ...(cat.drop ? { dropsLowest: cat.drop } : {}),
+        ...(cat.calc === 'percent' ? { averaging: 'each assignment counts equally' } : {}),
+        costingClass: round2(cost),
+        assignments: inPeriod.filter(i => i.categoryId === cat.id && shown(i)).map(itemRow),
+      };
+    });
+    const known = new Set(section.categories.map(c => c.id));
+    const loose = inPeriod.filter(i => !known.has(i.categoryId) && shown(i)).map(itemRow);
+
+    return {
+      course: section.course,
+      period: data.periods.find(p => p.id === period)?.title || null,
+      grade: round2(sum.percent),
+      letter: sum.letter,
+      cushion: round2(sum.cushion),
+      gradingMethod: weighted
+        ? (liveWeight !== 100 && liveWeight > 0
+          ? `Weighted categories. Only ${liveWeight}% of the weight has grades so far, so each graded category counts proportionally more for now (weightRightNow).`
+          : 'Weighted categories.')
+        : 'Total points: every point counts the same, whatever the category.',
+      categories: categories.sort((a, b) => (b.costingClass ?? -1) - (a.costingClass ?? -1)),
+      ...(loose.length ? { uncategorised: loose } : {}),
+      ...(section.source === 'none' ? { gradesInSchoology: false } : {}),
+    };
+  });
+
+  return { aCutoff: prefs.scale.A, classes, updated: new Date(data.fetchedAt).toISOString() };
+}
+
 /** Finds the Schoology item a plan request names, by id or by title words. */
 export function findItem(data, { course, item }) {
   const q = String(item).toLowerCase();

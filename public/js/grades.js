@@ -77,6 +77,20 @@ export function belowACount() {
     .filter(x => !x.excluded && x.cushion != null && x.cushion < 0).length;
 }
 
+/** The class with the least room above the A line (or the furthest below it),
+ *  as { course, percent, cushion } — what an empty schedule should suggest
+ *  studying. Null when no grades are loaded. */
+export function tightestClass() {
+  const data = sgy.getData();
+  if (!data) return null;
+  const best = data.sections
+    .filter(s => !sgy.isHidden(s))
+    .map(s => summarise(s, periodFor(s, data)))
+    .filter(x => hasPeriod(x.section, x.period) && !x.excluded && x.cushion != null)
+    .sort((a, b) => a.cushion - b.cushion)[0];
+  return best ? { course: best.section.course, percent: best.percent, cushion: best.cushion } : null;
+}
+
 // ── Page render ──────────────────────────────────────────────────────────────
 
 export function render() {
@@ -292,7 +306,7 @@ function agoLabel(ts) {
   if (min < 60) return `${min} min ago`;
   const h = Math.round(min / 60);
   if (h < 24) return `${h} h ago`;
-  return monthDayLabel(new Date(ts).toISOString().slice(0, 10));
+  return monthDayLabel(toKey(new Date(ts)));
 }
 
 function stats(counted, shown) {
@@ -461,7 +475,7 @@ function upcomingRow({ sum, item, need }, today) {
   const s = sum.section;
   const linked = linkedAssignment(item.id);
   const title = item.url
-    ? `<a href="${esc(item.url)}" target="_blank" rel="noopener">${esc(item.title)}</a>`
+    ? `<a href="${esc(sgy.linkFor(item.url))}" target="_blank" rel="noopener">${esc(item.title)}</a>`
     : esc(item.title);
   // The full date only where the badge said a word ("Tomorrow", "Friday");
   // past a week the badge already is the date.
@@ -647,7 +661,7 @@ function openClass(sectionId, periodId) {
     : i.exception === calc.INCOMPLETE ? '<span class="badge badge--warning">Incomplete · counts 0</span>' : '';
 
   const itemTitle = (i) => i.url
-    ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title || 'Graded item')}</a>`
+    ? `<a href="${esc(sgy.linkFor(i.url))}" target="_blank" rel="noopener">${esc(i.title || 'Graded item')}</a>`
     : esc(i.title || 'Graded item');
 
   const scoreInput = (i, placeholder) => `
@@ -983,6 +997,8 @@ export function renderGradesSettings() {
   el('setSgySecret').placeholder = saved ? 'Saved — type a new one to replace it' : 'Consumer secret';
   el('sgyDisconnectBtn').hidden = !saved;
   el('sgyDiagBtn').hidden = !sgy.getData();
+  const hostInput = el('setSgyHost');
+  if (document.activeElement !== hostInput) hostInput.value = sgy.getPrefs().linkHost || 'app';
 
   const data = sgy.getData();
   const status = el('sgyStatus');
@@ -1035,6 +1051,21 @@ export function initGradesPage() {
   el('gradesClassesBtn').addEventListener('click', openClassManager);
   el('gradesView').querySelectorAll('[data-view]').forEach(c =>
     c.addEventListener('click', () => sgy.setPrefs({ view: c.dataset.view })));
+
+  el('setSgyHost').addEventListener('change', (e) => {
+    // Just the subdomain: a pasted "district.schoology.com" or full URL is
+    // trimmed down to it, and "app" (Schoology's own) means leave links alone.
+    const host = e.target.value.trim().toLowerCase()
+      .replace(/^https?:\/\//, '').replace(/\.schoology\.com.*$/, '').replace(/\/.*$/, '');
+    if (host && !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(host)) {
+      toast('Use just the first part of the address, like "yourdistrict".', 'danger');
+      e.target.value = sgy.getPrefs().linkHost || 'app';
+      return;
+    }
+    sgy.setPrefs({ linkHost: host === 'app' ? '' : host });
+    e.target.value = host || 'app';
+    toast(`Schoology links now open on ${host || 'app'}.schoology.com`, 'success');
+  });
 
   el('sgyConnectBtn').addEventListener('click', async () => {
     const key = el('setSgyKey').value.trim();

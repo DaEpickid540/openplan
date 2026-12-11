@@ -39,6 +39,7 @@ const DEFAULT_PREFS = {
   shown: [],           // past (archived) section ids the user chose to show
   view: 'classes',     // the Grades page view: 'classes' or 'upcoming'
   period: null,        // the grading period last picked, if any
+  linkHost: '',        // the "app" in app.schoology.com links, if the district uses its own
 };
 
 // A refresh that failed is not retried by the automatic path for this long,
@@ -137,6 +138,21 @@ export function setPrefs(patch) {
   prefs = { ...prefs, ...patch };
   if (uid) write(prefsKey(), prefs);
   notify();
+}
+
+/** A Schoology link as the user should open it. Schoology hands back
+ *  app.schoology.com links whatever the district, and a district site
+ *  (yourdistrict.schoology.com) is where the user is actually signed in. */
+export function linkFor(url) {
+  if (!url || !prefs.linkHost) return url;
+  try {
+    const u = new URL(url);
+    if (u.hostname !== 'app.schoology.com') return url;
+    u.hostname = `${prefs.linkHost}.schoology.com`;
+    return u.href;
+  } catch {
+    return url;
+  }
 }
 
 export function getData() { return data; }

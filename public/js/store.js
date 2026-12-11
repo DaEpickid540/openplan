@@ -5,7 +5,7 @@
 // place notifies the UI. Pages never touch localStorage directly; if this ever
 // grows a backend, this file is the only one that changes.
 
-import { todayKey } from './dates.js';
+import { todayKey, addDays, daysBetween } from './dates.js';
 
 // Data is stored per signed-in user. Two Google accounts on one browser get
 // their own planner, which they must: a shared key would mean signing in as
@@ -46,6 +46,9 @@ export const DEFAULT_SETTINGS = {
   defaultSessionMin: 30, // one homework work-session, in minutes
   showDoneLast: true,    // sink finished tasks to the bottom of their day
   showHolidays: true,    // label holidays on the board and the calendar
+  // The board's task groups, [{ id, name, color }] in display order. Kept in
+  // settings so they sync and import through the section that already exists.
+  taskGroups: [],
   settingsVersion: SETTINGS_VERSION,
 };
 
@@ -116,12 +119,18 @@ function emitError(msg) {
 export function useUser(uid) {
   KEY = uid ? `openplan-data:${uid}` : LEGACY_KEY;
 
-  if (uid && !localStorage.getItem(KEY)) {
-    const legacy = localStorage.getItem(LEGACY_KEY);
-    if (legacy) {
-      localStorage.setItem(KEY, legacy);
-      localStorage.removeItem(LEGACY_KEY);
+  try {
+    if (uid && !localStorage.getItem(KEY)) {
+      const legacy = localStorage.getItem(LEGACY_KEY);
+      if (legacy) {
+        localStorage.setItem(KEY, legacy);
+        localStorage.removeItem(LEGACY_KEY);
+      }
     }
+  } catch (err) {
+    // Storage blocked or full: skip the one-time migration rather than
+    // failing sign-in; load() below already copes with no saved data.
+    console.warn('[store] could not migrate legacy data', err);
   }
 
   state = load();
@@ -214,10 +223,25 @@ export function setSetting(key, value) {
 
 export function getTasks() { return state.tasks; }
 
-/** Tasks stored against one day key, in board order. */
+/** How many days a task covers. A multi-day task stores its length rather than
+ *  an end date, so every way of moving it (a drop, "Move to today", the tray,
+ *  the connector) keeps the span without having to know it exists. */
+export function spanOf(t) {
+  return Math.max(1, Math.floor(Number(t?.span) || 1));
+}
+
+/** The last day a task covers: its own date for an ordinary task. */
+export function taskEnd(t) {
+  if (!t?.date) return null;
+  const n = spanOf(t);
+  return n > 1 ? addDays(t.date, n - 1) : t.date;
+}
+
+/** Tasks showing on one day key — multi-day tasks on every day they cover —
+ *  in board order. */
 export function tasksOn(dateKey) {
   return state.tasks
-    .filter(t => t.date === dateKey)
+    .filter(t => t.date && t.date <= dateKey && dateKey <= taskEnd(t))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 }
 
@@ -227,10 +251,11 @@ export function unscheduledTasks() {
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 }
 
-/** Undone tasks dated strictly before `beforeKey`. */
+/** Undone tasks that ended strictly before `beforeKey`. A multi-day task still
+ *  running is not overdue, even though it started earlier. */
 export function overdueTasks(beforeKey) {
   return state.tasks
-    .filter(t => t.date && !t.done && t.date < beforeKey)
+    .filter(t => t.date && !t.done && taskEnd(t) < beforeKey)
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -252,6 +277,8 @@ export function addTask(fields = {}) {
     course: fields.course || '',
     assignmentId: fields.assignmentId || null,
     ruleId: fields.ruleId || null,
+    span: spanOf(fields),
+    groupId: fields.groupId || null,
     order: fields.order ?? nextOrder(fields.date ?? null),
     createdAt: Date.now(),
   };
@@ -294,14 +321,31 @@ export function toggleTask(id) {
 }
 
 /** Moves a task to `dateKey` (null = the unscheduled tray), placing it before
- *  `beforeId` when the drop landed on top of another row. */
-export function moveTask(id, dateKey, beforeId = null) {
+ *  `beforeId` when the drop landed on top of another row.
+ *
+ *  `fromDay` is the column the row was picked up from. A multi-day task can be
+ *  grabbed on any of its days, and it moves by the distance dragged — picking
+ *  up day 2 of 3 and dropping it on Friday puts day 2 on Friday — rather than
+ *  snapping its first day to wherever the drop landed.
+ *
+ *  `groupId`, when given (null included), is the group the row was dropped
+ *  into; when left out, the task keeps the group it had. */
+export function moveTask(id, dateKey, beforeId = null, opts = {}) {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return null;
-  t.date = dateKey;
 
-  const peers = state.tasks
-    .filter(x => x.date === dateKey && x.id !== id)
+  if (dateKey && opts.fromDay && t.date && spanOf(t) > 1) {
+    t.date = addDays(t.date, daysBetween(opts.fromDay, dateKey));
+  } else {
+    t.date = dateKey;
+  }
+  if ('groupId' in opts) t.groupId = opts.groupId || null;
+
+  // Order is shared by everything visible in the same place: the rows of that
+  // day (multi-day ones included) in the same group, or the tray.
+  const group = t.groupId || null;
+  const peers = (dateKey ? tasksOn(dateKey) : state.tasks.filter(x => !x.date))
+    .filter(x => x.id !== id && (dateKey ? (x.groupId || null) === group : true))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const at = beforeId ? peers.findIndex(x => x.id === beforeId) : -1;
   if (at === -1) peers.push(t); else peers.splice(at, 0, t);
@@ -326,6 +370,54 @@ export function clearCompleted(beforeKey = null) {
   state.tasks = state.tasks.filter(t => !t.done || (beforeKey && t.date && t.date >= beforeKey));
   commit();
   return before - state.tasks.length;
+}
+
+// ── Task groups ──────────────────────────────────────────────────────────────
+
+export const GROUP_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#64748b'];
+
+export function getGroups() {
+  const g = state.settings.taskGroups;
+  return Array.isArray(g) ? g.filter(x => x && x.id) : [];
+}
+
+function setGroups(groups) {
+  state.settings = { ...state.settings, taskGroups: groups };
+}
+
+export function addGroup(fields = {}) {
+  const groups = getGroups();
+  const g = {
+    id: uid('g'),
+    name: String(fields.name || '').trim() || 'New group',
+    color: fields.color || GROUP_COLORS[groups.length % GROUP_COLORS.length],
+  };
+  setGroups([...groups, g]);
+  commit();
+  return g;
+}
+
+export function updateGroup(id, patch) {
+  setGroups(getGroups().map(g => (g.id === id ? { ...g, ...patch } : g)));
+  commit();
+}
+
+/** Moves a group one place earlier (-1) or later (+1) on the board. */
+export function shiftGroup(id, by) {
+  const groups = [...getGroups()];
+  const i = groups.findIndex(g => g.id === id);
+  const j = i + by;
+  if (i === -1 || j < 0 || j >= groups.length) return;
+  [groups[i], groups[j]] = [groups[j], groups[i]];
+  setGroups(groups);
+  commit();
+}
+
+/** Deleting a group keeps its tasks; they just go back to being ungrouped. */
+export function deleteGroup(id) {
+  setGroups(getGroups().filter(g => g.id !== id));
+  state.tasks.forEach(t => { if (t.groupId === id) t.groupId = null; });
+  commit();
 }
 
 // ── Assignments (homework) ───────────────────────────────────────────────────

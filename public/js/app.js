@@ -98,11 +98,12 @@ function applySidebar(state) {
   collapseBtn.setAttribute('aria-expanded', String(state === 'open'));
   collapseBtn.setAttribute('aria-label', state === 'collapsed' ? 'Expand sidebar' : 'Collapse sidebar to icons');
 
-  localStorage.setItem(SIDEBAR_KEY, state);
+  try { localStorage.setItem(SIDEBAR_KEY, state); } catch { /* storage blocked: just don't remember it */ }
 }
 
 function sidebarState() {
-  const saved = localStorage.getItem(SIDEBAR_KEY);
+  let saved = null;
+  try { saved = localStorage.getItem(SIDEBAR_KEY); } catch { /* storage blocked */ }
   return ['open', 'collapsed', 'closed'].includes(saved) ? saved : 'open';
 }
 
@@ -178,6 +179,30 @@ function initSyncStatus() {
     }
     if (text) text.textContent = status === 'error' && detail ? detail : label.text;
   });
+}
+
+/** Repaints when the date changes under an open tab.
+ *
+ *  Every page reads today when it renders, but nothing used to render at
+ *  midnight, so a tab left open overnight kept yesterday highlighted until you
+ *  happened to edit something. Checked on a timer and whenever the tab comes
+ *  back (a phone resuming it, a laptop waking up), rather than with one
+ *  setTimeout aimed at midnight: timers drift or stall across sleep. */
+function initDayRollover() {
+  let shown = todayKey();
+  const check = () => {
+    const now = todayKey();
+    if (now === shown) return;
+    const prev = shown;
+    shown = now;
+    week.onDayChange(prev, now);
+    month.onDayChange(prev, now);
+    renderCurrent();
+  };
+  setInterval(check, 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  window.addEventListener('focus', check);
+  window.addEventListener('pageshow', check);
 }
 
 /** Shortcuts. Every one of them is skipped while a field has focus, so typing
@@ -262,6 +287,7 @@ function boot() {
   rules.initRecurringPage();
   settings.initSettingsPage();
   initShortcuts();
+  initDayRollover();
 
   store.subscribe(renderCurrent);
   sgy.subscribe(renderCurrent);

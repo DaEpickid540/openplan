@@ -31,6 +31,12 @@ function moveTo(key) {
 }
 
 export function stepMonth(n) { moveTo(addMonths(viewKey, n)); }
+
+/** The month equivalent of week.onDayChange: follow today across midnight
+ *  only if the calendar was showing today's month. */
+export function onDayChange(prevToday, newToday) {
+  if (sameMonth(viewKey, prevToday)) viewKey = newToday;
+}
 export function goThisMonth() { moveTo(todayKey()); }
 export { openDaySheet };
 
@@ -136,11 +142,11 @@ function pill(item) {
 /** A one-line read on the month: how much is still open, and what is due. */
 function renderSummary(days, today) {
   const inMonth = days.filter(d => sameMonth(d, viewKey));
+  // A multi-day task sits in several cells but is one task, so count it once.
+  const seen = new Map();
+  inMonth.forEach(d => itemsOn(d).tasks.forEach(t => seen.set(t.id, t)));
   let open = 0, done = 0;
-  inMonth.forEach(d => {
-    const { tasks } = itemsOn(d);
-    tasks.forEach(t => (t.done ? done++ : open++));
-  });
+  seen.forEach(t => (t.done ? done++ : open++));
   const dueCount = store.getAssignments()
     .filter(a => !a.done && a.due && sameMonth(a.due, viewKey)).length;
 

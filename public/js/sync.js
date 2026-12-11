@@ -218,7 +218,8 @@ export async function startSync(userId) {
   // The last planner this browser opened for this account. Attaching to it
   // straight away means a guest who starts offline still sees the shared
   // planner, rather than silently falling back to — and writing into — their own.
-  const remembered = localStorage.getItem(pointerKey(userId));
+  let remembered = null;
+  try { remembered = localStorage.getItem(pointerKey(userId)); } catch { /* storage blocked */ }
   if (remembered) attach(remembered);
 
   unsubscribePointer = onSnapshot(doc(db, USERS, userId), (snap) => {
@@ -242,7 +243,8 @@ function attach(id) {
   unsubscribe?.();
 
   plannerId = id;
-  localStorage.setItem(pointerKey(uid), id);
+  // Storage full or blocked must not stop the listener below from starting.
+  try { localStorage.setItem(pointerKey(uid), id); } catch {}
   ref = doc(db, COLLECTION, id);
   base = null;
   attached = false;
@@ -362,6 +364,9 @@ async function onPlannerError(err) {
  *  before, data that came from a different planner — takes the cloud copy. */
 function mayUnion() {
   if (isGuest() || store.isEmpty()) return false;
+  // Can't tell whether this browser synced before: take the cloud copy (the
+  // safe answer) instead of throwing.
+  try { localStorage.length; } catch { return false; }
   if (localStorage.getItem(baseKey(uid))) return false;
   if (localStorage.getItem(legacySyncedFlag(plannerId))) return false;
   for (let i = 0; i < localStorage.length; i++) {
