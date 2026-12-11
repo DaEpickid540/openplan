@@ -8,7 +8,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { ToolError, idTokenFor, loadPlanner, writeItems } from './firestore.js';
 import * as planner from './planner.js';
-import { loadGrades, gradesReport, upcomingReport, assignmentReport, findItem } from './grades.js';
+import { loadGrades, gradesReport, upcomingReport, assignmentReport, gradebookReport, findItem } from './grades.js';
 
 /** 'YYYY-MM-DD' in the planner owner's time zone. Workers run in UTC, and a
  *  planner that thinks tomorrow starts at 8pm is worse than none. */
@@ -156,6 +156,22 @@ export function buildServer(env, props) {
     const { userDoc } = await open(token);
     const data = await loadGrades(env, token, props.uid, userDoc, { fresh: !!args.refresh });
     return { today, ...assignmentReport(data, { query: args.query, course: args.course, aCutoff: args.a_cutoff, limit: args.limit }) };
+  }));
+
+  server.registerTool('get_gradebook', {
+    title: 'Get a class gradebook',
+    description: 'One class\'s full gradebook: every grading category with its weight (a 0% category does not count), its average, drop-lowest, and costingClass (how many points of the class grade it is losing; these add up to 100 minus the grade), plus every assignment in it with score, percent, status and teacher comment. Categories are sorted by what they cost, so the first one is where the grade is leaking. Use it to explain why a grade is what it is or where to focus.',
+    inputSchema: z.object({
+      course: z.string().describe('The class, or part of its name, e.g. "APUSH" or "Chem".'),
+      include_ungraded: z.boolean().optional().describe('Also list posted work not graded yet. Defaults to false.'),
+      a_cutoff: z.number().min(50).max(100).optional(),
+      refresh: z.boolean().optional().describe('Skip the 10-minute cache and read Schoology again.'),
+    }),
+    annotations: { ...READ, openWorldHint: true },
+  }, tool(async ({ args, token, today }) => {
+    const { userDoc } = await open(token);
+    const data = await loadGrades(env, token, props.uid, userDoc, { fresh: !!args.refresh });
+    return { today, ...gradebookReport(data, { course: args.course, aCutoff: args.a_cutoff, includeUngraded: !!args.include_ungraded }) };
   }));
 
   server.registerTool('get_upcoming_work', {

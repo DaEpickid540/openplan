@@ -150,7 +150,7 @@ test('lists the tools, and every one that removes something says so', async () =
   const { tools } = await client.listTools();
   const names = tools.map(t => t.name).sort();
   assert.deepEqual(names, ['add_homework', 'add_recurring', 'add_task', 'clear_completed', 'delete_homework',
-    'delete_recurring', 'delete_task', 'edit_routine_day', 'export_planner', 'get_assignment_grade', 'get_grades', 'get_schedule',
+    'delete_recurring', 'delete_task', 'edit_routine_day', 'export_planner', 'get_assignment_grade', 'get_gradebook', 'get_grades', 'get_schedule',
     'get_settings', 'get_upcoming_work', 'list_homework', 'list_recurring', 'move_tasks', 'plan_schoology_assignment',
     'replan_homework', 'set_recurring_done', 'skip_routine_day', 'update_homework', 'update_recurring',
     'update_settings', 'update_task']);
@@ -424,6 +424,21 @@ test('get_assignment_grade finds work by name and says what it did to the class'
   assert.deepEqual(chem.matches.map(x => x.title), ['Lab 1'], 'just a class: its graded work');
 
   assert.match((await call('get_assignment_grade', { query: 'zebra essay' })).error, /No Schoology assignment matches/);
+});
+
+test('get_gradebook lists categories by what they cost, with every assignment', async () => {
+  const { env } = setup();
+  const { call } = await connect(env);
+  const g = await call('get_gradebook', { course: 'physics', include_ungraded: true });
+  const c = g.classes.find(x => x.course === 'AP Physics:1 A');
+  assert.equal(c.grade, 83.8);
+  assert.match(c.gradingMethod, /Total points/);
+  assert.equal(c.categories[0].name, 'All');
+  assert.equal(c.categories[0].costingClass, 16.2, 'what the class is losing');
+  assert.deepEqual(c.categories[0].assignments.map(a => a.title), ['Unit 1 Test', 'Unit 3 Test']);
+  const graded = await call('get_gradebook', { course: 'physics' });
+  assert.deepEqual(graded.classes.find(x => x.course === 'AP Physics:1 A').categories[0].assignments.map(a => a.title), ['Unit 1 Test']);
+  assert.match((await call('get_gradebook', { course: 'basket weaving' })).error, /No current class/);
 });
 
 test('plan_schoology_assignment plans once, then refuses to replan', async () => {
