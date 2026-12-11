@@ -150,7 +150,7 @@ test('lists the tools, and every one that removes something says so', async () =
   const { tools } = await client.listTools();
   const names = tools.map(t => t.name).sort();
   assert.deepEqual(names, ['add_homework', 'add_recurring', 'add_task', 'clear_completed', 'delete_homework',
-    'delete_recurring', 'delete_task', 'edit_routine_day', 'export_planner', 'get_grades', 'get_schedule',
+    'delete_recurring', 'delete_task', 'edit_routine_day', 'export_planner', 'get_assignment_grade', 'get_grades', 'get_schedule',
     'get_settings', 'get_upcoming_work', 'list_homework', 'list_recurring', 'move_tasks', 'plan_schoology_assignment',
     'replan_homework', 'set_recurring_done', 'skip_routine_day', 'update_homework', 'update_recurring',
     'update_settings', 'update_task']);
@@ -402,6 +402,28 @@ test('get_grades: closest to the line first, past classes never read', async () 
   const hi = await call('get_grades', { a_cutoff: 93, refresh: true });
   assert.equal(hi.aCutoff, 93);
   assert.equal(schoologyCalls.length, 8);
+});
+
+test('get_assignment_grade finds work by name and says what it did to the class', async () => {
+  const { env } = setup();
+  const { call } = await connect(env);
+  const r = await call('get_assignment_grade', { query: 'my grade on the unit 1 test', course: 'physics' });
+  const m = r.matches[0];
+  assert.equal(m.title, 'Unit 1 Test');
+  assert.equal(m.status, 'graded');
+  assert.equal(m.percent, 83.8);
+  assert.equal(m.letter, 'B');
+  assert.equal(m.effectOnClass.classGradeNow, 83.8);
+  assert.equal(m.effectOnClass.classGradeWithFullMarks, 100);
+
+  const up = await call('get_assignment_grade', { query: 'unit 3' });
+  assert.equal(up.matches[0].status, 'not graded yet');
+  assert.match(up.matches[0].needForA, /./);
+
+  const chem = await call('get_assignment_grade', { course: 'chem' });
+  assert.deepEqual(chem.matches.map(x => x.title), ['Lab 1'], 'just a class: its graded work');
+
+  assert.match((await call('get_assignment_grade', { query: 'zebra essay' })).error, /No Schoology assignment matches/);
 });
 
 test('plan_schoology_assignment plans once, then refuses to replan', async () => {

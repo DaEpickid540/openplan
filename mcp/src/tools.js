@@ -8,7 +8,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { ToolError, idTokenFor, loadPlanner, writeItems } from './firestore.js';
 import * as planner from './planner.js';
-import { loadGrades, gradesReport, upcomingReport, findItem } from './grades.js';
+import { loadGrades, gradesReport, upcomingReport, assignmentReport, findItem } from './grades.js';
 
 /** 'YYYY-MM-DD' in the planner owner's time zone. Workers run in UTC, and a
  *  planner that thinks tomorrow starts at 8pm is worse than none. */
@@ -138,6 +138,24 @@ export function buildServer(env, props) {
     const { userDoc } = await open(token);
     const data = await loadGrades(env, token, props.uid, userDoc, { fresh: !!args.refresh });
     return { today, ...gradesReport(data, { course: args.course, aCutoff: args.a_cutoff }, today) };
+  }));
+
+  server.registerTool('get_assignment_grade', {
+    title: 'Find an assignment\'s grade',
+    description: 'Looks up specific Schoology assignments by words from their name ("unit 4 test", "ch 13 quiz", "momentum lab"), graded or not. For each match: score, points, percent, letter, category, teacher comment, and its effect on the class (class grade now, without it, and with full marks on it; movedClassBy < 0 means it is pulling the class down). Ungraded matches say what they need to keep the A. Pass course to narrow by class; with only course, lists that class\'s most recent graded work. Best matches first. Report the number plainly, then what it means for the A.',
+    inputSchema: z.object({
+      query: z.string().optional().describe('Words from the assignment\'s name, or its id. Leave out filler like "my grade on".'),
+      course: z.string().optional().describe('Only classes whose name contains this, e.g. "APUSH" or "Physics".'),
+      limit: z.number().int().min(1).max(15).optional().describe('Most matches to return. Defaults to 5.'),
+      a_cutoff: z.number().min(50).max(100).optional(),
+      refresh: z.boolean().optional().describe('Skip the 10-minute cache, e.g. right after a grade was posted.'),
+    }),
+    annotations: { ...READ, openWorldHint: true },
+  }, tool(async ({ args, token, today }) => {
+    if (!args.query && !args.course) throw new ToolError('Give query (words from the assignment name) or course.');
+    const { userDoc } = await open(token);
+    const data = await loadGrades(env, token, props.uid, userDoc, { fresh: !!args.refresh });
+    return { today, ...assignmentReport(data, { query: args.query, course: args.course, aCutoff: args.a_cutoff, limit: args.limit }) };
   }));
 
   server.registerTool('get_upcoming_work', {
